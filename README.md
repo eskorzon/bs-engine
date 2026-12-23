@@ -223,7 +223,7 @@ The larger research program used to score the 638 development visits is private.
 
 Each model is frozen under its version. Its values and equations never change, and a changed model is a new model with a new version. The models live side by side in the source, so one build can run them on the same record, and the tests hold each to what it computed when it was frozen.
 
-The engine takes the version of its newest model, here 0.1.4, and each release has a git tag of the same name. The version is also the version of the interface: the request, the reply, the Rust API and the WebAssembly exports. It is in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). While the major version is 0, a new model, option or member of a reply raises the patch version. A change that breaks a caller, such as a renamed member or another unit, raises the minor version.
+The engine takes the version of its newest model, here 0.1.4, and each release has a git tag of the same name. The papers in `science/` are revised in place, each tag keeps them as they were, and [`SUBMISSIONS.md`](science/SUBMISSIONS.md) lists where they were sent. The version is also the version of the interface: the request, the reply, the Rust API and the WebAssembly exports. It is in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). While the major version is 0, a new model, option or member of a reply raises the patch version. A change that breaks a caller, such as a renamed member or another unit, raises the minor version.
 
 ## Licence
 
