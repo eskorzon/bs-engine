@@ -1,0 +1,35 @@
+{
+  "about": "What a reply says about the cutoff morning. A request with `state=DAYS` gets the morning's `state`, or `withheld` with one of the reasons here: never both, never neither. A test in src/wire.rs holds the engine to these names. Change them here first.",
+  "withheld": {
+    "missing_anchor": { "is": "no scan has reported fat yet" },
+    "insufficient_weights": { "is": "fewer than five weigh-ins in the last 14 mornings, or less than a week from the oldest of them to the newest, or none in the last three" },
+    "scanner_change": { "is": "a fat scan from another scanner, where the estimates stop" },
+    "implausible": { "is": "a total mass too uncertain to be a body's, or a 95% interval for body fat that leaves 0 to 100%" }
+  },
+  "state": {
+    "days": "how many completed days `recent` covers: up to 14, and none from before the interval asked for (the last 14 when the interval is 0)",
+    "recent": "this morning's quantities: their `names`, `mean` and covariance `cov`",
+    "since": "this morning against the first morning of the interval asked for, in the same form",
+    "share": "the lean share of a change in mass that food drives (0.1.4: this morning's), then the half-life in days and the long-run SD in lb/week of the lean-pace adjustment G",
+    "curve": "0.1.4 only, whose share moves: with F lb of fat it is h × C / (C + F). C in lb, then h this morning (1, or less for a lifter in a cut), then the days in which a cut halves h (0: the person is not marked as lifting, and h stays 1)"
+  },
+  "recent": {
+    "F": { "unit": "lb", "is": "fat this morning, on the reference scanner's scale" },
+    "T": { "unit": "lb", "is": "reference mass this morning: fat, lean and bone, without temporary weight" },
+    "O": { "unit": "lb", "is": "the scanner's total mass less the scale weight, averaged over the mornings that have both" },
+    "W": { "unit": "lb", "is": "temporary weight this morning, the day's own fluctuation aside" },
+    "Wheld": { "unit": "lb", "is": "the food-related weight that the recent days' intake settles at" },
+    "Wfed": { "unit": "lb", "is": "the food-related weight that an intake in balance with expenditure settles at" },
+    "G": { "unit": "lb/week", "is": "the lean-pace adjustment: lean gained beyond its share" },
+    "E": { "unit": "kcal/day", "is": "energy spent a day over the recent days, the response to food included, on the scale of the food totals" },
+    "P": { "unit": "lb/week", "is": "the change in reference mass over the recent days (below 0: a loss)" }
+  },
+  "since": {
+    "F": { "unit": "lb", "is": "as in recent" },
+    "T": { "unit": "lb", "is": "as in recent" },
+    "W": { "unit": "lb", "is": "as in recent" },
+    "F0": { "unit": "lb", "is": "F on the first morning of the interval" },
+    "T0": { "unit": "lb", "is": "T on that morning" },
+    "W0": { "unit": "lb", "is": "the scale weight expected on that morning less T0: its temporary weight, the day's fluctuation included" }
+  }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "bs-engine"
+version = "0.1.4"
+edition = "2021"
+rust-version = "1.75"
+description = "Two state-space models that estimate body fat between scans from daily weigh-ins, food totals and phase marks"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+# cargo build --profile wasm --target wasm32-unknown-unknown
+[profile.wasm]
+inherits = "release"
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"

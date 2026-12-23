@@ -1,0 +1,89 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Two models that estimate a person's body fat on every morning between
+//! body composition scans, from daily weigh-ins, food totals and phase marks.
+//!
+//! * The original model, version 0.1.3_c.
+//! * The revised model, version 0.1.4.
+//!
+//! Both are specified in the technical report in `science/`. The code follows
+//! it section by section:
+//!
+//! | Report                                  | Module       |
+//! |-----------------------------------------|--------------|
+//! | 2 Inputs and notation                   | [`record`], `state` |
+//! | 3.1 The reported quantity               | `report`     |
+//! | 3.2 Energy and its split, 3.3 Dynamics  | `day`        |
+//! | 3.4 Phase marks                         | `state`, `filter` |
+//! | 3.5 Observations                        | `observe`    |
+//! | 3.6 Priors                              | `state`      |
+//! | 3.7 Inference                           | `filter`, `smooth` |
+//! | 4 The revised model                     | `model`, `training` |
+//! | Appendix A, Frozen values               | [`values`]   |
+//!
+//! Mass is in lb, energy in kcal, and a calendar day is a count of days
+//! since 1970-01-01.
+//!
+//! ```
+//! use bs_engine::{Model, Record, Row, Scan};
+//!
+//! // Sixty mornings of weigh-ins, with a scan on the first.
+//! let mut rows: Vec<Row> = (0..60)
+//!     .map(|day| Row { day, weight: Some(180. - 0.05 * day as f64), ..Row::default() })
+//!     .collect();
+//! rows[0].scan = Some(Scan { fat: Some(36.), ..Scan::default() });
+//!
+//! let record = Record::screen(&rows, 59)?;
+//! let series = Model::Original.series(&record, false)?;
+//! let [day, low, median, high] = *series.points.last().unwrap();
+//! assert_eq!(day, 59.);
+//! assert!(low < median && median < high);
+//! # Ok::<(), bs_engine::Error>(())
+//! ```
+#![deny(unsafe_code)]
+
+mod day;
+mod filter;
+mod model;
+mod normal;
+mod observe;
+pub mod record;
+mod report;
+mod smooth;
+mod state;
+mod training;
+pub mod values;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
+mod wire;
+
+pub use filter::Fit;
+pub use model::{Model, Told};
+pub use normal::Distribution;
+pub use record::{Day, Exclusion, Phase, Record, Row, Scan};
+pub use report::{Joint, Morning, Series, RECENT, SINCE};
+pub use training::{After, Block};
+pub use wire::run;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The request or the record cannot be used, and why.
+    Invalid(&'static str),
+    /// The arithmetic broke down. No estimate is given.
+    Numerical,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Invalid(why) => why,
+            Self::Numerical => "numerical failure",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
