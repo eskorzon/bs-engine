@@ -48,7 +48,7 @@ fn forecasts_what_the_research_builds_did() {
         let asked = loop {
             let line = lines.next().unwrap();
             match line.split_once('\t') {
-                Some((model @ ("0.1.3_c" | "0.1.4"), numbers)) => frozen.push((model, numbers)),
+                Some((model @ ("0.1.3" | "0.1.4"), numbers)) => frozen.push((model, numbers)),
                 _ => break line,
             }
         };

@@ -5,7 +5,7 @@
 //! Two models that estimate a person's body fat on every morning between
 //! body composition scans, from daily weigh-ins, food totals and phase marks.
 //!
-//! * The original model, version 0.1.3_c.
+//! * The original model, version 0.1.3.
 //! * The revised model, version 0.1.4.
 //!
 //! Both are specified in the technical report in `science/`. The code follows

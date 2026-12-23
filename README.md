@@ -4,16 +4,18 @@ Two models that estimate a person's body fat on every morning between body compo
 
 | Version | Name in the documents |
 | --- | --- |
-| 0.1.3_c | The original model |
+| 0.1.3 | The original model |
 | 0.1.4 | The revised model |
 
-Both are state-space models. Fat mass, the rest of the body's lasting mass, usual intake, energy expenditure and temporary weight move from one morning to the next by energy balance, and a filter updates them with each weigh-in, food total and scan. The estimate for a morning is a distribution, reported as a median with a 68% interval.
+Both are state-space models. Fat mass, the rest of the body's lasting mass, usual intake, energy expenditure and temporary weight move from one morning to the next by energy balance, and a filter updates them with each weigh-in, food total and scan. The estimate for a morning is a distribution, reported as a median with its 1σ interval.
+
+Uncertainty is stated at 1σ throughout. An SD is one standard deviation, a value written a ± b is a mean and its 1σ, and a 1σ interval is the central 68% of a distribution, from its 15.865th percentile to its 84.135th.
 
 The models are specified in [`science/`](science/): a five-page manuscript, *Predicting fat mass from changes in body weight*, and a technical report with every equation and constant. This repository implements both. It has no dependencies.
 
 ## The two models
 
-| | 0.1.3_c | 0.1.4 |
+| | 0.1.3 | 0.1.4 |
 | --- | --- | --- |
 | Lean share of a lasting change in mass | 0.25 for everyone | 22.9 / (22.9 + fat), in lb, times a lifter's protection |
 | Lifter in a marked cut | No special treatment | The protection halves the share every 28 days and recovers at the same rate |
@@ -107,8 +109,8 @@ The reply to the request above:
 
 | Field | Meaning |
 | --- | --- |
-| `points` | For each morning with an estimate: the day, then body fat in percent at the 15.865th, 50th and 84.135th percentiles. A morning has an estimate once a scan has reported fat and the last 14 mornings hold five weigh-ins that span a week, one of them in the last three |
-| `visit.fat` | The forecast scan fat in lb at the 2.5th, 15.865th, 50th, 84.135th and 97.5th percentiles |
+| `points` | For each morning with an estimate: the day, then body fat in percent as the lower end of the 1σ interval, the median and the upper end. A morning has an estimate once a scan has reported fat and the last 14 mornings hold five weigh-ins that span a week, one of them in the last three |
+| `visit.fat` | The forecast scan fat in lb at five percentiles, the 2.5th, 15.865th, 50th, 84.135th and 97.5th: the median inside its 1σ interval inside its 95% interval |
 | `state` | The cutoff morning's joint estimate, for a request with `state=DAYS` |
 | `withheld` | Why there is no estimate for the cutoff morning: `missing_anchor`, `insufficient_weights`, `scanner_change` or `implausible` |
 | `stopped` | `scanner_change` when the estimates end at another scanner's scan |
@@ -165,7 +167,7 @@ The program that scored the development data in the technical report is a larger
 
 The engine's version is the version of its interface: the request, the reply, the Rust API and the WebAssembly exports. It is the `version` in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). A change that a caller written for an earlier version would notice is a breaking change: a member, an option or a model removed or renamed, or a unit changed. A new model, option or member is an addition. While the major version is 0, a breaking change raises the minor version and an addition raises the patch, which is how Cargo reads versions.
 
-A model's version is a different thing. It names what the model computes, and it never changes. Engine 0.1.4 is the release that adds model 0.1.4, and the two numbers need not match in later releases.
+A model is named by the version in which it was frozen: 0.1.3 and 0.1.4. The name stays with the model in every later version of the engine, and so does what it computes.
 
 ## Licence
 

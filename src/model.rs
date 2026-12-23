@@ -28,7 +28,7 @@ pub struct Told {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Model {
-    /// Version 0.1.3_c.
+    /// Version 0.1.3.
     Original,
     /// Version 0.1.4.
     Revised(Told),
@@ -36,7 +36,7 @@ pub enum Model {
 
 impl Model {
     /// The models' versions, as a request and a reply give them.
-    pub const ORIGINAL: &'static str = "0.1.3_c";
+    pub const ORIGINAL: &'static str = "0.1.3";
     pub const REVISED: &'static str = "0.1.4";
 
     pub fn version(self) -> &'static str {

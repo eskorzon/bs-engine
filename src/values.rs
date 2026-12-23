@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Every constant of both models, in the order of the technical report's
-//! Appendix A, "Frozen values". One value means both models use it.
+//! Appendix A, "Frozen values". One value means both models use it. An SD is
+//! one standard deviation, 1σ.
 //!
 //! These numbers are frozen. A model that changes one is a new version.
 

@@ -1,8 +1,8 @@
 {
-  "about": "The interface of this version of the engine: every member of a reply and every name it can hold, with what each means. The engine writes this file from the declarations in src/wire.rs and src/report.rs. The request `interface` gets it, and a test holds the copy in the repository to it. `version` follows Semantic Versioning (README, Versions). The README describes a request.",
+  "about": "The interface of this version of the engine: every member of a reply and every name it can hold, with what each means. The engine writes this file from the declarations in src/wire.rs and src/report.rs. The request `interface` gets it, and a test holds the copy in the repository to it. `version` follows Semantic Versioning (README, Versions). Uncertainty is stated at 1σ: a 1σ interval is the central 68% of a distribution, from its 15.865th percentile to its 84.135th. The README describes a request.",
   "version": "0.1.4",
   "models": {
-    "0.1.3_c": "the original model",
+    "0.1.3": "the original model",
     "0.1.4": "the revised model"
   },
   "reply": {
@@ -11,7 +11,7 @@
     "cutoff": "the cutoff day, as the request gave it",
     "mode": "`Hindsight` for a request with `hindsight`, where every morning is estimated from the whole record. Without it each morning is estimated from the readings up to it",
     "stopped": "`scanner_change` when a fat scan from another scanner ends the estimates before the cutoff",
-    "points": "body fat in percent on each morning that has an estimate: the day, then the 15.865th, 50th and 84.135th percentiles",
+    "points": "body fat in percent on each morning that has an estimate: the day, then the lower end of the 1σ interval, the median and the upper end (the 15.865th, 50th and 84.135th percentiles)",
     "state": "the cutoff morning's joint estimate, for a request with `state=DAYS`",
     "withheld": "why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets no `state`. Such a request gets `state` or `withheld`: never both, never neither",
     "visit": "for a request with `visit=`: a forecast of a scan on the cutoff morning. Left out when a fat scan from another scanner has ended the estimates"
@@ -24,9 +24,9 @@
   },
   "state": {
     "days": "how many completed days `recent` covers: up to 14, and none from before the interval asked for (the last 14 when the interval is 0)",
-    "recent": "this morning's quantities: their `names`, `mean` and covariance `cov`",
+    "recent": "this morning's quantities: their `names`, `mean` and covariance `cov`. A quantity's 1σ is the square root of its entry on the diagonal of `cov`",
     "since": "this morning against the first morning of the interval asked for, in the same form",
-    "share": "the lean share of a change in mass that food drives (0.1.4: this morning's), then the half-life in days and the long-run SD in lb/week of the lean-pace adjustment G",
+    "share": "the lean share of a change in mass that food drives (0.1.4: this morning's), then the half-life in days and the long-run 1σ in lb/week of the lean-pace adjustment G",
     "curve": "0.1.4 only, whose share moves: with F lb of fat it is h × C / (C + F). C in lb, then h this morning (1, or less for a lifter in a cut), then the days in which a cut halves h (0: the person is not marked as lifting, and h stays 1)"
   },
   "recent": {
@@ -49,6 +49,6 @@
     "W0": { "unit": "lb", "is": "the scale weight expected on that morning less T0: its temporary weight, the day's fluctuation included" }
   },
   "visit": {
-    "fat": "the fat that the scan would report, in lb, with the scan's own error: its 2.5th, 15.865th, 50th, 84.135th and 97.5th percentiles"
+    "fat": "the fat that the scan would report, in lb, with the scan's own error: the median inside its 1σ interval inside its 95% interval (the 2.5th, 15.865th, 50th, 84.135th and 97.5th percentiles)"
   }
 }

@@ -62,7 +62,8 @@ fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<[f64; 3]> {
 /// Body fat over a record.
 pub struct Series {
     /// For each morning with an estimate: the calendar day, then the lower
-    /// end of the 68% interval, the median and the upper end, in percent.
+    /// end of the 1σ interval (the central 68%), the median and the upper end,
+    /// in percent.
     pub points: Vec<[f64; 4]>,
     /// The scanner's total mass less the scale weight, averaged over the
     /// mornings that have both. Zero when there are none.

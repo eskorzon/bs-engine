@@ -143,7 +143,7 @@ impl Asked {
         }
         let model = match version {
             Model::ORIGINAL if told == Told::default() => Model::Original,
-            Model::ORIGINAL => return Err(Error::Invalid("0.1.3_c takes no training marks")),
+            Model::ORIGINAL => return Err(Error::Invalid("0.1.3 takes no training marks")),
             Model::REVISED => Model::Revised(told),
             _ => return Err(Error::Invalid("unknown model")),
         };
@@ -188,8 +188,9 @@ declare! {
         /// `scanner_change` when a fat scan from another scanner ends the estimates before the
         /// cutoff
         stopped: Option<Withheld>,
-        /// body fat in percent on each morning that has an estimate: the day, then the 15.865th,
-        /// 50th and 84.135th percentiles
+        /// body fat in percent on each morning that has an estimate: the day, then the lower end
+        /// of the 1σ interval, the median and the upper end (the 15.865th, 50th and 84.135th
+        /// percentiles)
         points: Option<Vec<[f64; 4]>>,
         /// the cutoff morning's joint estimate, for a request with `state=DAYS`
         state: Option<State>,
@@ -208,12 +209,13 @@ declare! {
         /// how many completed days `recent` covers: up to 14, and none from before the interval
         /// asked for (the last 14 when the interval is 0)
         days: usize,
-        /// this morning's quantities: their `names`, `mean` and covariance `cov`
+        /// this morning's quantities: their `names`, `mean` and covariance `cov`. A quantity's 1σ
+        /// is the square root of its entry on the diagonal of `cov`
         recent: Joint,
         /// this morning against the first morning of the interval asked for, in the same form
         since: Joint,
         /// the lean share of a change in mass that food drives (0.1.4: this morning's), then the
-        /// half-life in days and the long-run SD in lb/week of the lean-pace adjustment G
+        /// half-life in days and the long-run 1σ in lb/week of the lean-pace adjustment G
         share: [f64; 3],
         /// 0.1.4 only, whose share moves: with F lb of fat it is h × C / (C + F). C in lb, then h
         /// this morning (1, or less for a lifter in a cut), then the days in which a cut halves h
@@ -225,8 +227,9 @@ declare! {
 declare! {
     /// A forecast of a scan on the cutoff morning.
     struct Visit {
-        /// the fat that the scan would report, in lb, with the scan's own error: its 2.5th,
-        /// 15.865th, 50th, 84.135th and 97.5th percentiles
+        /// the fat that the scan would report, in lb, with the scan's own error: the median
+        /// inside its 1σ interval inside its 95% interval (the 2.5th, 15.865th, 50th, 84.135th and
+        /// 97.5th percentiles)
         fat: [f64; 5],
     }
 }
@@ -343,7 +346,8 @@ const ABOUT: &str = "The interface of this version of the engine: every member o
     every name it can hold, with what each means. The engine writes this file from the \
     declarations in src/wire.rs and src/report.rs. The request `interface` gets it, and a test \
     holds the copy in the repository to it. `version` follows Semantic Versioning (README, \
-    Versions). The README describes a request.";
+    Versions). Uncertainty is stated at 1σ: a 1σ interval is the central 68% of a distribution, \
+    from its 15.865th percentile to its 84.135th. The README describes a request.";
 
 /// `interface.json`: the engine's version, and what a reply holds.
 pub fn interface() -> String {
@@ -393,7 +397,7 @@ mod tests {
         assert_eq!(error("0.2\t5"), "unknown model");
         assert_eq!(error("0.1.4\tfive"), "invalid number");
         assert_eq!(error("0.1.4\t5\tstate=3\thindsight"), "hindsight has no state");
-        assert_eq!(error("0.1.3_c\t5\tlifts"), "0.1.3_c takes no training marks");
+        assert_eq!(error("0.1.3\t5\tlifts"), "0.1.3 takes no training marks");
         assert_eq!(error("0.1.4\t5\tblock=1,9,strong,eased"), "invalid training block");
         assert_eq!(error("0.1.4\t5\n1\t180"), "a day has 10 fields");
         assert_eq!(error("0.1.4\t5\n1\t180\t-\tdiet\t-\t-\t-\t-\t0\t-"), "invalid phase");
@@ -402,9 +406,6 @@ mod tests {
             error(&format!("0.1.4\t5\tblock=3,2,trained,eased\n{scan}")),
             "a block ends after it starts"
         );
-        assert_eq!(
-            run("0.1.3_c\t5"),
-            r#"{"model":"0.1.3_c","cutoff":5,"withheld":"missing_anchor"}"#
-        );
+        assert_eq!(run("0.1.3\t5"), r#"{"model":"0.1.3","cutoff":5,"withheld":"missing_anchor"}"#);
     }
 }
