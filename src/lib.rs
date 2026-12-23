@@ -27,17 +27,18 @@
 //! every member of a reply. Both are written from one set of declarations
 //! (`json`).
 //!
-//! Mass is in lb, energy in kcal, and a calendar day is a count of days
-//! since 1970-01-01.
+//! Mass is in kg, energy in kcal, and a calendar day is a count of days
+//! since 1970-01-01. Use `units=lb` in a text request or [`Units::Pounds`]
+//! with [`Record::screen_in`] for an input record in pounds.
 //!
 //! ```
 //! use bs_engine::{Model, Record, Row, Scan};
 //!
 //! // Sixty mornings of weigh-ins, with a scan on the first.
 //! let mut rows: Vec<Row> = (0..60)
-//!     .map(|day| Row { day, weight: Some(180. - 0.05 * day as f64), ..Row::default() })
+//!     .map(|day| Row { day, weight: Some(82. - 0.025 * day as f64), ..Row::default() })
 //!     .collect();
-//! rows[0].scan = Some(Scan { fat: Some(36.), ..Scan::default() });
+//! rows[0].scan = Some(Scan { fat: Some(16.), ..Scan::default() });
 //!
 //! let record = Record::screen(&rows, 59)?;
 //! let series = Model::Original.series(&record, false)?;
@@ -59,6 +60,7 @@ mod report;
 mod smooth;
 mod state;
 mod training;
+mod units;
 pub mod values;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -70,7 +72,8 @@ pub use normal::Distribution;
 pub use record::{Day, Exclusion, Phase, Record, Row, Scan};
 pub use report::{Joint, Morning, Quantity, Series, RECENT, SINCE};
 pub use training::{After, Block};
-pub use wire::{interface, run};
+pub use units::{Units, KG_PER_LB};
+pub use wire::{estimates, interface, run};
 
 /// The engine's version, which follows Semantic Versioning. It is the version
 /// of the interface: the request, the reply, this crate's API and the

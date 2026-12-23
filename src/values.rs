@@ -6,7 +6,11 @@
 //! Appendix A, "Frozen values". One value means both models use it. An SD is
 //! one standard deviation, 1σ.
 //!
-//! These numbers are frozen. A model that changes one is a new version.
+//! All mass parameters here are in kilograms. LB converts the original
+//! specifications to kg at compile time, without rounding the constants.
+
+use crate::KG_PER_LB as LB;
+const LB2: f64 = LB * LB;
 
 // ---- Energy and tissue (report, Section 3.2) ----
 
@@ -14,18 +18,20 @@
 pub const TEF: f64 = 0.10;
 /// The share of intake left after the response to food.
 pub const NET: f64 = 1. - TEF;
-/// Energy density of fat, ρ_F, in kcal/lb (9.4 kcal/g).
-pub const FAT_KCAL: f64 = 9.4 * 453.59237;
-/// Energy density of lean tissue, ρ_L, in kcal/lb (1.8 kcal/g).
-pub const LEAN_KCAL: f64 = 1.8 * 453.59237;
+/// Energy density of fat, ρ_F, in kcal/kg (9.4 kcal/g).
+pub const FAT_KCAL: f64 = 9_400.;
+/// Energy density of lean tissue, ρ_L, in kcal/kg (1.8 kcal/g).
+pub const LEAN_KCAL: f64 = 1_800.;
 /// The original model's lean share q of a lasting change in mass.
 pub const SHARE: f64 = 0.25;
 /// The revised model's share follows Forbes's curve, whose constant C is
-/// 22.9 lb of fat (10.4 kg).
-pub const FORBES: f64 = 22.9;
-/// Expenditure per pound of fat and per pound of lean, in kcal/day.
-pub const FAT_COST: f64 = 4.66;
-pub const LEAN_COST: f64 = 13.23;
+/// 22.9 lb of fat, expressed in kg.
+pub const FORBES: f64 = 22.9 * LB;
+/// Smallest fat mass used in the share calculation, in kg.
+pub const FORBES_FLOOR: f64 = LB;
+/// Expenditure per kg of fat and per kg of lean, in kcal/day.
+pub const FAT_COST: f64 = 4.66 / LB;
+pub const LEAN_COST: f64 = 13.23 / LB;
 /// Random walk of expenditure X, in kcal/day per root day.
 pub const EXPENDITURE_WALK: f64 = 24.5;
 /// SD of a day's departure u from usual intake, in kcal/day.
@@ -40,23 +46,23 @@ pub fn intake_walk() -> f64 {
 
 // ---- Temporary weight and the lean-pace adjustment (Section 3.3) ----
 
-/// H, food-related weight: lb per kcal/day of intake above the reference, and
+/// H, food-related weight: kg per kcal/day of intake above the reference, and
 /// the rate at which it gets there (a time constant of two days).
-pub const FOOD_WEIGHT: f64 = 2.5 / 1000.;
+pub const FOOD_WEIGHT: f64 = 2.5 * LB / 1000.;
 pub const FOOD_WEIGHT_RATE: f64 = 0.5;
-/// S, slow temporary weight: decay rate per day and long-run SD in lb.
+/// S, slow temporary weight: decay rate per day and long-run SD in kg.
 pub const SLOW_RATE: f64 = 0.1;
-pub const SLOW_SD: f64 = 0.75;
+pub const SLOW_SD: f64 = 0.75 * LB;
 /// Z, the day-to-day fluctuation: the share carried to the next morning and
-/// the long-run SD in lb.
+/// the long-run SD in kg.
 pub const DAILY_CARRY: f64 = 0.3;
-pub const DAILY_SD: f64 = 0.7;
-/// g, the lean-pace adjustment: half-life in days and long-run SD in lb/week.
+pub const DAILY_SD: f64 = 0.7 * LB;
+/// g, the lean-pace adjustment: half-life in days and long-run SD in kg/week.
 pub const PACE_HALF_LIFE: f64 = 28.;
-pub const PACE_SD: f64 = 0.20;
-/// The original model's target for g during a marked bulk, in lb/week. The
+pub const PACE_SD: f64 = 0.20 * LB;
+/// The original model's target for g during a marked bulk, in kg/week. The
 /// revised model has none.
-pub const BULK_PACE: f64 = 0.135;
+pub const BULK_PACE: f64 = 0.135 * LB;
 
 // ---- Phase marks (Sections 3.4 and 4.4) ----
 
@@ -77,27 +83,27 @@ pub const RESET_MEMORY: usize = 14;
 // chance of a bad reading).
 
 /// Scale weight: 98% with SD 0.2 lb, 2% with variance 2.04 lb².
-pub const SCALE: (f64, f64, f64) = (0.04, 2., 0.02);
+pub const SCALE: (f64, f64, f64) = (0.04 * LB2, 2. * LB2, 0.02);
 /// Food total: 95% with SD 150 kcal, 5% with SD 900 kcal.
 pub const FOOD: (f64, f64, f64) = (22500., 787500., 0.05);
-/// Scan fat: variance at a controlled visit and otherwise, in lb². On 4% of
+/// Scan fat: variance at a controlled visit and otherwise, in kg². On 4% of
 /// visits a further error of SD 3.3 lb.
-pub const SCAN_CONTROLLED: f64 = 0.25;
-pub const SCAN_ORDINARY: f64 = 1.;
-pub const SCAN_DISCORDANT_SD: f64 = 3.3;
+pub const SCAN_CONTROLLED: f64 = 0.25 * LB2;
+pub const SCAN_ORDINARY: f64 = LB2;
+pub const SCAN_DISCORDANT_SD: f64 = 3.3 * LB;
 pub const SCAN_DISCORDANT: f64 = 0.04;
 
 // ---- Training, revised model only (Sections 4.2 and 4.3) ----
 
-/// Nominal size A of a training block, in lb.
-pub const BLOCK_TRAINED: f64 = 1.87;
-pub const BLOCK_BEGINNER: f64 = 3.79;
-/// 7λ·(2A/3), the pace in lb/week that a block adds on its first day, and
-/// the SD that stands for 1.5 lb of eventual lean. The rounding to six
-/// decimals is part of the frozen model.
-pub const BLOCK_PACE_TRAINED: f64 = 0.216031;
-pub const BLOCK_PACE_BEGINNER: f64 = 0.437838;
-pub const BLOCK_PACE_SD: f64 = 0.259930;
+/// Nominal size A of a training block, in kg.
+pub const BLOCK_TRAINED: f64 = 1.87 * LB;
+pub const BLOCK_BEGINNER: f64 = 3.79 * LB;
+/// 7λ·(2A/3), the pace in kg/week that a block adds on its first day, and
+/// the SD that stands for 1.5 lb of eventual lean. The original rates were rounded
+/// to six decimals in lb/week before conversion.
+pub const BLOCK_PACE_TRAINED: f64 = 0.216031 * LB;
+pub const BLOCK_PACE_BEGINNER: f64 = 0.437838 * LB;
+pub const BLOCK_PACE_SD: f64 = 0.259930 * LB;
 /// Half-life in days of lean gained in a block and of a lifter's protection.
 pub const LEAN_HALF_LIFE: f64 = 28.;
 /// Half-life in days of that lean once training stops.
@@ -105,17 +111,17 @@ pub const FADE_HALF_LIFE: f64 = 245.;
 
 // ---- Prior distributions on the first morning (Section 3.6) ----
 
-/// Fat F: mean and SD, in lb.
-pub const PRIOR_FAT: (f64, f64) = (30., 40.);
-/// Reference mass T: mean in lb and variance in lb² (an SD of 100 lb).
-pub const PRIOR_MASS: (f64, f64) = (177., 10_009.);
+/// Fat F: mean and SD, in kg.
+pub const PRIOR_FAT: (f64, f64) = (30. * LB, 40. * LB);
+/// Reference mass T: mean in kg and variance in kg² (an SD of 100 lb).
+pub const PRIOR_MASS: (f64, f64) = (177. * LB, 10_009. * LB2);
 /// Expenditure X: mean and SD, in kcal/day.
 pub const PRIOR_EXPENDITURE: (f64, f64) = (2520., 720.);
 /// Usual balance D: SD in kcal/day around zero.
 pub const PRIOR_BALANCE_SD: f64 = 525.;
-/// Food-related weight H: SD in lb around zero. S, Z and g start at their
+/// Food-related weight H: SD in kg around zero. S, Z and g start at their
 /// long-run SDs.
-pub const PRIOR_FOOD_WEIGHT_SD: f64 = 2.5;
+pub const PRIOR_FOOD_WEIGHT_SD: f64 = 2.5 * LB;
 
 // ---- Computation and reporting (Sections 3.1 and 3.7) ----
 

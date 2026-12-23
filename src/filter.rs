@@ -68,7 +68,7 @@ impl Bank {
         self.slots.iter_mut().flatten()
     }
 
-    /// The mean of fat mass, in lb.
+    /// The mean of fat mass, in kg.
     fn fat(&self) -> f64 {
         self.components().map(|c| c.log_weight.exp() * c.mean[F]).sum()
     }
@@ -144,7 +144,7 @@ impl Fit {
         Distribution(self.bank.components().map(part).collect())
     }
 
-    /// Fat mass this morning, in lb. `None` until a scan has reported fat.
+    /// Fat mass this morning, in kg. `None` until a scan has reported fat.
     pub fn fat(&self) -> Option<Distribution> {
         self.anchored.then(|| self.distribution(FAT))
     }
@@ -161,7 +161,7 @@ impl Fit {
         Some(Distribution(out))
     }
 
-    /// The scale weight expected this morning, in lb.
+    /// The scale weight expected this morning, in kg.
     pub fn weight(&self) -> Distribution {
         self.distribution(WEIGHT)
     }

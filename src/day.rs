@@ -13,8 +13,8 @@ use crate::state::{
 use crate::values::{self, FAT_KCAL, LEAN_KCAL, NET, TEF};
 
 /// Split stored energy into fat and lean (report, Equation "solve"): `energy`
-/// in kcal, the lean share q, and a day of the adjustment g in lb/week.
-/// Returns the changes in fat and in lean, in lb.
+/// in kcal, the lean share q, and a day of the adjustment g in kg/week.
+/// Returns the changes in fat and in lean, in kg.
 pub(crate) fn split(energy: f64, share: f64, pace: f64) -> (f64, f64) {
     let density = (1. - share) * FAT_KCAL + share * LEAN_KCAL;
     (

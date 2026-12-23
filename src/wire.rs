@@ -18,7 +18,7 @@ use crate::record::{Phase, Record, Row, Scan};
 use crate::report::{Joint, Morning, Quantity, RECENT, SINCE};
 use crate::training::{After, Block};
 use crate::values;
-use crate::{Error, Result, VERSION};
+use crate::{Error, Result, Units, VERSION};
 use std::fmt::Write;
 
 fn number<T: std::str::FromStr>(s: &str) -> Result<T> {
@@ -109,8 +109,11 @@ const LONGEST: usize = 3653;
 /// What a request asks for.
 struct Asked {
     model: Model,
+    units: Units,
     /// Estimate every morning from the whole record.
     hindsight: bool,
+    /// Also give the mass that each percentage is of.
+    of: bool,
     /// Also give this morning's joint estimate, with changes counted from
     /// this many mornings ago.
     state: Option<usize>,
@@ -121,11 +124,15 @@ struct Asked {
 
 impl Asked {
     fn parse(version: &str, options: &[&str]) -> Result<Self> {
-        let (mut hindsight, mut state, mut visit) = (false, None, None);
+        let (mut hindsight, mut of, mut state, mut visit) = (false, false, None, None);
         let mut told = Told::default();
+        let mut units = None;
         for option in options {
             match option.split_once('=').unwrap_or((option, "")) {
+                ("units", name) if units.is_none() => units = Some(name.parse()?),
+                ("units", _) => return Err(Error::Invalid("specify units only once")),
                 ("hindsight", "") => hindsight = true,
+                ("of", "") => of = true,
                 ("state", days) => state = Some(number(days)?),
                 ("visit", controlled) => {
                     let flag = controlled.parse().map_err(|_| Error::Invalid("invalid visit"))?;
@@ -147,7 +154,7 @@ impl Asked {
             Model::REVISED => Model::Revised(told),
             _ => return Err(Error::Invalid("unknown model")),
         };
-        Ok(Self { model, hindsight, state, visit })
+        Ok(Self { model, units: units.unwrap_or_default(), hindsight, of, state, visit })
     }
 }
 
@@ -182,6 +189,10 @@ declare! {
         model: &'static str,
         /// the cutoff day, as the request gave it
         cutoff: i32,
+        /// `kg` (default) or `lb` for every scale and scan mass, mass rate and forecast.
+        /// The `recent` and `since` units below are for kg. In lb mode, kg/week becomes
+        /// lb/week, and each covariance uses the product of its row and column units.
+        units: &'static str,
         /// `Hindsight` for a request with `hindsight`, where every morning is estimated from the
         /// whole record. Without it each morning is estimated from the readings up to it
         mode: Option<&'static str>,
@@ -192,6 +203,9 @@ declare! {
         /// of the 1σ interval, the median and the upper end (the 15.865th, 50th and 84.135th
         /// percentiles)
         points: Option<Vec<[f64; 4]>>,
+        /// for a request with `of`: for each of `points`, the two masses whose sum its percentage is
+        /// of, which are the mean of T and the offset O (see `recent`), in the requested mass unit
+        of: Option<Vec<[f64; 2]>>,
         /// the cutoff morning's joint estimate, for a request with `state=DAYS`
         state: Option<State>,
         /// why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets
@@ -211,13 +225,13 @@ declare! {
         days: usize,
         /// this morning's quantities: their `names`, `mean` and covariance `cov`. A quantity's 1σ
         /// is the square root of its entry on the diagonal of `cov`
-        recent: Joint,
+        recent: OutputJoint,
         /// this morning against the first morning of the interval asked for, in the same form
-        since: Joint,
+        since: OutputJoint,
         /// the lean share of a change in mass that food drives (0.1.4: this morning's), then the
-        /// half-life in days and the long-run 1σ in lb/week of the lean-pace adjustment G
+        /// half-life in days and the long-run 1σ of G in the requested mass unit per week
         share: [f64; 3],
-        /// 0.1.4 only, whose share moves: with F lb of fat it is h × C / (C + F). C in lb, then h
+        /// 0.1.4 only, whose share moves: h × C / (C + F) with C and F in the requested unit. C, then h
         /// this morning (1, or less for a lifter in a cut), then the days in which a cut halves h
         /// (0: the person is not marked as lifting, and h stays 1)
         curve: Option<[f64; 3]>,
@@ -227,7 +241,7 @@ declare! {
 declare! {
     /// A forecast of a scan on the cutoff morning.
     struct Visit {
-        /// the fat that the scan would report, in lb, with the scan's own error: the median
+        /// the fat that the scan would report, in the requested mass unit, with the scan's own error: the median
         /// inside its 1σ interval inside its 95% interval (the 2.5th, 15.865th, 50th, 84.135th and
         /// 97.5th percentiles)
         fat: [f64; 5],
@@ -235,16 +249,16 @@ declare! {
 }
 
 impl State {
-    fn new(morning: Morning, model: Model) -> Self {
+    fn new(morning: Morning, model: Model, units: Units) -> Self {
         let curve = model.told().map(|told| {
             let halves = if told.lifts { values::LEAN_HALF_LIFE } else { 0. };
-            [values::FORBES, morning.protection, halves]
+            [units.mass(values::FORBES), morning.protection, halves]
         });
         Self {
             days: morning.days,
-            recent: morning.recent,
-            since: morning.since,
-            share: [morning.share, values::PACE_HALF_LIFE, values::PACE_SD],
+            recent: OutputJoint(morning.recent, units),
+            since: OutputJoint(morning.since, units),
+            share: [morning.share, values::PACE_HALF_LIFE, units.mass(values::PACE_SD)],
             curve,
         }
     }
@@ -257,12 +271,36 @@ impl Json for Quantity {
     }
 }
 
-impl Json for Joint {
+/// Change the unit of a joint estimate only on output. Scaling the mean by
+/// D scales the covariance by D cov Dᵀ, including mass/energy cross terms.
+struct OutputJoint(Joint, Units);
+
+impl Json for OutputJoint {
     fn write(&self, out: &mut String) {
+        let Self(joint, units) = self;
+        let mut mean = joint.mean().to_vec();
+        let mut cov = joint.covariance();
+        if *units == Units::Pounds {
+            let factors: Vec<_> = joint
+                .names
+                .iter()
+                .map(|q| match q.unit {
+                    "kg" | "kg/week" => units.mass(1.),
+                    "kcal/day" => 1.,
+                    _ => unreachable!("unknown joint unit"),
+                })
+                .collect();
+            for (i, row) in cov.iter_mut().enumerate() {
+                mean[i] *= factors[i];
+                for (j, value) in row.iter_mut().enumerate() {
+                    *value *= factors[i] * factors[j];
+                }
+            }
+        }
         Object::open(out)
-            .member("names", &self.names)
-            .member("mean", &self.mean())
-            .member("cov", &self.covariance())
+            .member("names", &joint.names)
+            .member("mean", &mean)
+            .member("cov", &cov)
             .close();
     }
 }
@@ -279,6 +317,21 @@ pub fn run(input: &str) -> String {
     }
 }
 
+/// The body fat estimates alone, which are a reply's `points`, or why there
+/// are none.
+pub fn estimates(request: &str) -> std::result::Result<Vec<[f64; 4]>, String> {
+    let reply = reply(request).map_err(|error| error.to_string())?;
+    match reply.points {
+        Some(points) if !points.is_empty() => Ok(points),
+        Some(_) => Err(Withheld::InsufficientWeights),
+        None => Err(Withheld::MissingAnchor),
+    }
+    .map_err(|why| {
+        let is = Withheld::MEMBERS.iter().find(|(name, _)| name.json() == why.json());
+        format!("no estimates: {}", is.map_or("", |(_, is)| is.trim()))
+    })
+}
+
 /// The reply to a request that cannot be answered.
 pub(crate) fn refuse(error: Error) -> String {
     Refusal { error: error.to_string() }.json()
@@ -290,17 +343,20 @@ fn reply(input: &str) -> Result<Reply> {
     let [version, cutoff, options @ ..] = head.as_slice() else {
         return Err(Error::Invalid("a request starts with a model and a cutoff day"));
     };
-    let Asked { model, hindsight, state: interval, visit } = Asked::parse(version, options)?;
+    let Asked { model, units, hindsight, of, state: interval, visit } =
+        Asked::parse(version, options)?;
     let cutoff: i32 = number(cutoff)?;
     let rows =
         lines.filter(|s| !s.is_empty()).map(|s| row(s, cutoff)).collect::<Result<Vec<_>>>()?;
-    let mut record = Record::screen(&rows, cutoff)?;
+    let mut record = Record::screen_in(&rows, cutoff, units)?;
     let mut reply = Reply {
         model: model.version(),
+        units: units.symbol(),
         cutoff,
         mode: hindsight.then_some("Hindsight"),
         stopped: None,
         points: None,
+        of: None,
         state: None,
         withheld: None,
         visit: None,
@@ -321,7 +377,7 @@ fn reply(input: &str) -> Result<Reply> {
     // value holds the answer, so a reply cannot have both or neither.
     if let Some(interval) = interval {
         let morning = if series.points.last().is_some_and(|p| p[0] == cutoff as f64) {
-            Ok(State::new(model.morning(&record, interval, series.offset)?, model))
+            Ok(State::new(model.morning(&record, interval, series.offset)?, model, units))
         } else if record.end() < cutoff {
             Err(Withheld::ScannerChange)
         } else if !record.eligible(record.days.len() - 1) {
@@ -335,9 +391,11 @@ fn reply(input: &str) -> Result<Reply> {
         }
     }
     let forecast = visit.and_then(|controlled| series.fit.scan_fat(controlled));
-    reply.visit =
-        forecast.filter(|_| record.end() == cutoff).map(|fat| Visit { fat: fat.quantiles() });
+    reply.visit = forecast
+        .filter(|_| record.end() == cutoff)
+        .map(|fat| Visit { fat: fat.quantiles().map(|kg| units.mass(kg)) });
     reply.points = Some(series.points);
+    reply.of = of.then(|| series.of.iter().map(|m| m.map(|kg| units.mass(kg))).collect());
     Ok(reply)
 }
 
@@ -406,6 +464,9 @@ mod tests {
             error(&format!("0.1.4\t5\tblock=3,2,trained,eased\n{scan}")),
             "a block ends after it starts"
         );
-        assert_eq!(run("0.1.3\t5"), r#"{"model":"0.1.3","cutoff":5,"withheld":"missing_anchor"}"#);
+        assert_eq!(
+            run("0.1.3\t5"),
+            r#"{"model":"0.1.3","cutoff":5,"units":"kg","withheld":"missing_anchor"}"#
+        );
     }
 }

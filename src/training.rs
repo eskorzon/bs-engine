@@ -10,10 +10,10 @@ use crate::record::Record;
 use crate::values::{self, FORBES, LEAN_HALF_LIFE};
 use crate::{Error, Result};
 
-/// The lean share of a food-driven change at this much fat, in lb (report,
+/// The lean share of a food-driven change at this much fat, in kg (report,
 /// Equation "forbes"), before any protection.
 pub(crate) fn share(fat: f64) -> f64 {
-    FORBES / (FORBES + fat.max(1.))
+    FORBES / (FORBES + fat.max(values::FORBES_FLOOR))
 }
 
 /// The multiplier h on a lifter's lean share (report, Equation "protect"). It
@@ -81,7 +81,7 @@ pub(crate) struct Push {
     /// Added to the mean and to the variance of the lean-pace adjustment g.
     pub pace: f64,
     pub variance: f64,
-    /// Added to the slow temporary weight S by the next morning, in lb.
+    /// Added to the slow temporary weight S by the next morning, in kg.
     pub water: f64,
 }
 
@@ -111,7 +111,9 @@ impl Drive {
         // A third of the size A is the water's effect on reported fat, so the
         // water itself is A / (3 f₀), with f₀ the fat share at that scan.
         let water = size / 3. / (1. - FORBES / (FORBES + fat));
-        Some(Self { block, pace, water: (water * 1e6).round() / 1e6 })
+        // Retain the original resolution of one millionth of a pound.
+        let step = crate::KG_PER_LB / 1e6;
+        Some(Self { block, pace, water: (water / step).round() * step })
     }
 
     /// The step that leaves `day` (report, Table "The training rule" and
@@ -229,8 +231,8 @@ mod tests {
 
     #[test]
     fn the_share_is_forbess_and_a_block_must_make_sense() {
-        near(share(27.), 22.9 / 49.9);
-        assert_eq!(share(0.2), share(1.));
+        near(share(27. * crate::KG_PER_LB), 22.9 / 49.9);
+        assert_eq!(share(0.2), share(values::FORBES_FLOOR));
         assert!(block(10, Some(20), After::Stopped).check().is_ok());
         assert!(block(10, None, After::Eased).check().is_ok());
         assert!(block(10, Some(10), After::Eased).check().is_err());

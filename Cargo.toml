@@ -15,9 +15,10 @@ codegen-units = 1
 lto = "thin"
 
 # cargo build --profile wasm --target wasm32-unknown-unknown
+# Not opt-level 3: Safari 26.6 can crash while it compiles that module. The replies are the same.
 [profile.wasm]
 inherits = "release"
-opt-level = 3
+opt-level = 2
 lto = true
 strip = true
 panic = "abort"

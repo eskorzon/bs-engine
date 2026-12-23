@@ -63,7 +63,7 @@ impl Model {
     }
 
     /// The target of the lean-pace adjustment during a marked bulk, in
-    /// lb/week.
+    /// kg/week.
     pub(crate) fn bulk_pace(self) -> f64 {
         match self {
             Self::Original => values::BULK_PACE,

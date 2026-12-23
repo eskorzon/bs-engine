@@ -11,21 +11,43 @@ Both are state-space models. Fat mass, the rest of the body's lasting mass, usua
 
 Uncertainty is stated at 1σ throughout. An SD is one standard deviation, a value written a ± b is a mean and its 1σ, and a 1σ interval is the central 68% of a distribution, from its 15.865th percentile to its 84.135th.
 
-The models are specified in [`science/`](science/): a five-page manuscript, *Predicting fat mass from changes in body weight*, and a technical report with every equation and constant. This repository implements both. It has no dependencies.
+The [five-page brief and technical report](science/) describe the research and give the model equations and constants. This repository implements both. It has no dependencies.
+
+## Try it
+
+With [Rust](https://rustup.rs) installed:
+
+```sh
+cargo run --release -- --csv examples/diary.csv lifts
+```
+
+```
+morning     body fat  1σ interval   18%                                           25%
+2026-01-14     24.2%  23.5 to 25.0                                        ─────●─────
+2026-01-20     23.7%  22.9 to 24.5                                   ──────●─────
+...
+2026-04-22     20.4%  18.9 to 21.9        ──────────●───────────
+2026-04-28     20.9%  19.3 to 22.4           ───────────●──────────
+2026-05-04     20.9%  19.3 to 22.5           ───────────●───────────
+```
+
+The example is a made-up diary with one scan, twelve weeks of a cut and five of maintenance. [Your own CSV file](#from-a-csv-file) works the same way.
 
 ## The two models
 
 | | 0.1.3 | 0.1.4 |
 | --- | --- | --- |
-| Lean share of a lasting change in mass | 0.25 for everyone | 22.9 / (22.9 + fat), in lb, times a lifter's protection |
+| Lean share of a lasting change in mass | 0.25 for everyone | C / (C + fat) times a lifter's protection, C ≈ 10.39 kg (22.9 lb) |
 | Lifter in a marked cut | No special treatment | The protection halves the share every 28 days and recovers at the same rate |
-| Marked start of harder training | Not an input | Adds lasting lean and passing water, sized 1.87 lb (trained) or 3.79 lb (beginner) |
-| Target of the lean-pace adjustment in a bulk | +0.135 lb/week | 0 |
+| Marked start of harder training | Not an input | Adds lasting lean and passing water, sized about 0.85 kg (trained) or 1.72 kg (beginner) |
+| Target of the lean-pace adjustment in a bulk | +0.0612 kg/week (0.135 lb/week) | 0 |
 | Marked change of phase | Usual energy balance resets with prior chance 0.75 and keeps 25% | Resets with certainty and keeps none |
 | Day with no phase mark | Unknown | Maintenance |
 | Cut marked on the first day and said to begin there | Not an input | Entered like any other change to a cut |
 
-Everything else is the same code: the energy equations, temporary weight, measurement errors, prior distributions and the filter.
+The rounded metric figures above describe the original constants. The engine applies the exact conversion in [`values.rs`](src/values.rs).
+
+Both models share the energy equations, temporary weight, measurement errors, prior distributions and the filter.
 
 ## The code follows the report
 
@@ -54,25 +76,29 @@ Rust 1.75 or later.
 
 ## Run it
 
-The program reads one request on standard input and prints one reply.
+The program reads one request on standard input and prints one reply. It also reads a [CSV file](#from-a-csv-file).
 
 ```sh
 cargo run --release < request.txt
 ```
 
-A request is lines of tab-separated fields. The first line names the model and the last morning to estimate, the cutoff. Every other line is one day. A day is a count of days since 1970-01-01. Mass is in lb and food in kcal. `-` means not recorded.
+A request is lines of tab-separated fields. The first line names the model and the last morning to estimate, the cutoff. Every other line is one day. A day is a count of days since 1970-01-01. Mass defaults to **kilograms** and food is in kcal. `-` means not recorded.
+
+For a record in pounds, add the option `units=lb`. One unit holds for the whole request: the scale, every part of a scan and the reply. The engine never guesses the unit from a person's weight.
+
+Here is a metric request. Omitting `units=kg` gives the same result.
 
 ```
-0.1.4	20808	visit=true	lifts
-20800	181.2	-	cut	38.0	6.1	137.5	181.9	1	dxa
-20801	180.6	2150	-	-	-	-	-	0	-
-20802	180.9	2080	-	-	-	-	-	0	-
-20803	180.1	2210	-	-	-	-	-	0	-
-20804	180.3	-	-	-	-	-	-	0	-
-20805	179.8	2120	-	-	-	-	-	0	-
-20806	179.9	2190	-	-	-	-	-	0	-
-20807	179.2	2060	-	-	-	-	-	0	-
-20808	179.4	-	-	-	-	-	-	0	-
+0.1.4	20808	units=kg	visit=true	lifts
+20800	82.19	-	cut	17.24	2.77	62.37	82.51	1	dxa
+20801	81.92	2150	-	-	-	-	-	0	-
+20802	82.05	2080	-	-	-	-	-	0	-
+20803	81.69	2210	-	-	-	-	-	0	-
+20804	81.78	-	-	-	-	-	-	0	-
+20805	81.56	2120	-	-	-	-	-	0	-
+20806	81.60	2190	-	-	-	-	-	0	-
+20807	81.28	2060	-	-	-	-	-	0	-
+20808	81.37	-	-	-	-	-	-	0	-
 ```
 
 The fields of a day:
@@ -91,7 +117,9 @@ Options follow the cutoff on the first line:
 
 | Option | Meaning |
 | --- | --- |
+| `units=kg` or `units=lb` | Scale and scan input, mass forecasts, state masses and weekly rates. `metric` and `imperial` are also accepted. Default `kg` |
 | `hindsight` | Estimate every morning from the whole record. Without it, each morning uses the readings up to that morning |
+| `of` | Add the mass that each morning's percentage is of |
 | `state=DAYS` | Add this morning's joint estimate, with changes counted from `DAYS` mornings ago |
 | `visit=true` or `visit=false` | Add a forecast of the fat a scan would report on the cutoff morning, at a controlled visit or not |
 | `lifts` | 0.1.4: the person does resistance training |
@@ -101,16 +129,18 @@ Options follow the cutoff on the first line:
 The reply to the request above:
 
 ```json
-{"model":"0.1.4","cutoff":20808,
- "points":[[20807.0, 20.259490935131907, 20.737746264785528, 21.219417196698487],
-           [20808.0, 20.22295230999589, 20.71943925693631, 21.219176659360528]],
- "visit":{"fat":[35.21235196894331, 36.52665291008947, 37.50341314749875, 38.47933509237912, 39.77879522413025]}}
+{"model":"0.1.4","cutoff":20808,"units":"kg",
+ "points":[[20807.0, 20.2632894506678, 20.74156175367534, 21.223249565809965],
+           [20808.0, 20.226432476192713, 20.722936186939478, 21.222690236754715]],
+ "visit":{"fat":[15.975054391732685, 16.57121785394086, 17.01427349899089, 17.456948532727015, 18.04637391183152]}}
 ```
 
 | Field | Meaning |
 | --- | --- |
+| `units` | `kg` or `lb` on every successful reply. Body fat percentages, calendar days and kcal/day keep their units |
 | `points` | For each morning with an estimate: the day, then body fat in percent as the lower end of the 1σ interval, the median and the upper end. A morning has an estimate once a scan has reported fat and the last 14 mornings hold five weigh-ins that span a week, one of them in the last three |
-| `visit.fat` | The forecast scan fat in lb at five percentiles, the 2.5th, 15.865th, 50th, 84.135th and 97.5th: the median inside its 1σ interval inside its 95% interval |
+| `of` | For each of `points`, two masses whose sum its percentage is of: the estimated reference mass, without temporary weight, and the scanner's offset from the scale. For a request with `of` |
+| `visit.fat` | The forecast scan fat in the selected unit at five percentiles, the 2.5th, 15.865th, 50th, 84.135th and 97.5th: the median inside its 1σ interval inside its 95% interval |
 | `state` | The cutoff morning's joint estimate, for a request with `state=DAYS` |
 | `withheld` | Why there is no estimate for the cutoff morning: `missing_anchor`, `insufficient_weights`, `scanner_change` or `implausible` |
 | `stopped` | `scanner_change` when the estimates end at another scanner's scan |
@@ -123,17 +153,43 @@ The reply to the request above:
 echo interface | cargo run --release > interface.json
 ```
 
-Readings are screened before the models see them, each on the day it arrives: a weight outside 50 to 500 lb, a weigh-in more than 12% from the median of the two weeks before it, a scan whose parts do not add up, and rows for one day that disagree are set aside. [`record.rs`](src/record.rs) has the rules.
+### From a CSV file
+
+```sh
+cargo run --release -- --csv diary.csv units=lb lifts
+```
+
+The first line of the file names the columns, in any order: `date`, `weight`, `food`, `phase`, `fat`, `bone`, `lean`, `total`, `controlled` and `scanner`. They are the fields of a day above. Only `date` is required, as `YYYY-MM-DD`. Leave a cell blank when nothing was recorded.
+
+```
+date,weight,food,phase,fat,scanner
+2026-12-13,181.2,,cut,38.0,dxa
+2026-12-14,180.6,2150,,,
+```
+
+Any of the options above can follow the file, and three more:
+
+| Option | Meaning |
+| --- | --- |
+| `model=0.1.3` or `model=0.1.4` | Default `0.1.4` |
+| `cutoff=YYYY-MM-DD` | The last morning to estimate. Default the latest date in the file |
+| `--json` | Print the full reply instead of the chart |
+
+The filter runs in kilograms (1 lb = 0.45359237 kg exactly). The report gives the original constants in pounds. The engine converts them without rounding. Output covariances scale by the product of the units of both axes. A mass variance therefore changes by the squared conversion factor, and the covariance of mass and energy changes by a single factor.
+
+Readings are screened before the models see them, each on the day it arrives: a weight at or outside 22.6796185 to 226.796185 kg (50 to 500 lb), a weigh-in more than 12% from the median of the two weeks before it, a scan whose parts do not add up, and rows for one day that disagree are set aside. [`record.rs`](src/record.rs) has the rules.
 
 ## Use it from Rust
+
+`Record::screen` reads kg. For a pound record use `Record::screen_in(&rows, 59, bs_engine::Units::Pounds)`. Screened records and typed model estimates always use kg. `bs_engine::Units::Pounds.mass(kg)` converts a mass or weekly rate back to pounds.
 
 ```rust
 use bs_engine::{Model, Record, Row, Scan};
 
 let mut rows: Vec<Row> = (0..60)
-    .map(|day| Row { day, weight: Some(180. - 0.05 * day as f64), ..Row::default() })
+    .map(|day| Row { day, weight: Some(82. - 0.025 * day as f64), ..Row::default() })
     .collect();
-rows[0].scan = Some(Scan { fat: Some(36.), ..Scan::default() });
+rows[0].scan = Some(Scan { fat: Some(16.), ..Scan::default() });
 
 let record = Record::screen(&rows, 59)?;
 let series = Model::Original.series(&record, false)?;
@@ -157,17 +213,17 @@ const length = bs_run();
 const reply = new TextDecoder().decode(new Uint8Array(memory.buffer, bs_output(), length));
 ```
 
-## The models are frozen
+## Reproducing the reference models
 
-A change to any number in [`values.rs`](src/values.rs), or to any equation, makes a new model with a new version. The tests hold the engine to what each model computed when it was frozen: 72 forecasts in [`tests/frozen.txt`](tests/frozen.txt) and eight whole replies in [`tests/replies.txt`](tests/replies.txt), on made-up records.
+The tests check 72 forecasts in [`tests/frozen.txt`](tests/frozen.txt) and eight whole replies in [`tests/replies.txt`](tests/replies.txt) on synthetic records. The original files remain in pounds. Both mass units are checked against the same forecasts.
 
-The program that scored the development data in the technical report is a larger one and is not public. For both models, on each of the 638 forecasts scored there, the five quantiles this engine forecasts agree with that program's to within 10⁻¹² lb.
+The larger research program used to score the 638 development visits is private. This engine matches its five forecast percentiles within 10⁻¹¹ lb on those visits, for both models.
 
 ## Versions
 
-The engine's version is the version of its interface: the request, the reply, the Rust API and the WebAssembly exports. It is the `version` in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). A change that a caller written for an earlier version would notice is a breaking change: a member, an option or a model removed or renamed, or a unit changed. A new model, option or member is an addition. While the major version is 0, a breaking change raises the minor version and an addition raises the patch, which is how Cargo reads versions.
+Each model is frozen under its version. Its values and equations never change, and a changed model is a new model with a new version. The models live side by side in the source, so one build can run them on the same record, and the tests hold each to what it computed when it was frozen.
 
-A model is named by the version in which it was frozen: 0.1.3 and 0.1.4. The name stays with the model in every later version of the engine, and so does what it computes.
+The engine takes the version of its newest model, here 0.1.4, and each release has a git tag of the same name. The version is also the version of the interface: the request, the reply, the Rust API and the WebAssembly exports. It is in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). While the major version is 0, a new model, option or member of a reply raises the patch version. A change that breaks a caller, such as a renamed member or another unit, raises the minor version.
 
 ## Licence
 

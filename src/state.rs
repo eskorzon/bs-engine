@@ -10,7 +10,7 @@ use crate::smooth::Pair;
 use crate::values::{self, NET};
 
 // The eight quantities that change from day to day (report, Table "Notation").
-/// Fat mass, on the scale of the reference scanner, in lb.
+/// Fat mass, on the scale of the reference scanner, in kg.
 pub(crate) const F: usize = 0;
 /// Reference mass: fat, lean and bone, everything that is not temporary.
 pub(crate) const T: usize = 1;
@@ -18,9 +18,9 @@ pub(crate) const T: usize = 1;
 pub(crate) const I: usize = 2;
 /// Energy expenditure apart from the response to food, in kcal/day.
 pub(crate) const X: usize = 3;
-/// The lean-pace adjustment g, in lb/week.
+/// The lean-pace adjustment g, in kg/week.
 pub(crate) const G: usize = 4;
-/// Temporary weight that follows food intake, in lb.
+/// Temporary weight that follows food intake, in kg.
 pub(crate) const H: usize = 5;
 /// Temporary weight that drifts over about ten days.
 pub(crate) const S: usize = 6;
@@ -209,7 +209,7 @@ mod tests {
         close(balance, 0.);
         close(var.sqrt(), 525.);
         close(c.cov[X][X].sqrt(), 720.);
-        close(c.cov[T][T].sqrt(), 10_009_f64.sqrt());
+        close(c.cov[T][T].sqrt(), 10_009_f64.sqrt() * crate::KG_PER_LB);
         for i in 0..N {
             for j in 0..N {
                 close(c.cov[i][j], c.cov[j][i]);

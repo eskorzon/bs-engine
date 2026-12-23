@@ -17,9 +17,11 @@ use crate::Result;
 /// BF = 100 F / (T + O) at its 15.865th, 50th and 84.135th percentiles, with
 /// the scanner's offset O held fixed. For a positive denominator, BF ≤ r is
 /// the linear event F − r (T + O) ≤ 0, whose chance each component knows.
-/// With `saved`, the same for an earlier morning kept for hindsight.
-fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<[f64; 3]> {
+/// With `saved`, the same for an earlier morning kept for hindsight. The mean
+/// of T comes with them.
+fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<([f64; 3], f64)> {
     let mut parts = Vec::new();
+    let (mut reference, mut weight) = (0., 0.);
     for c in bank.components() {
         let [fat, mass, ff, ft, tt] = match saved {
             Some(morning) => c.past[morning].moments(),
@@ -29,7 +31,10 @@ fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<[f64; 3]> {
         if total <= values::DENOMINATOR_SDS * tt.sqrt() {
             return None;
         }
-        parts.push([c.log_weight.exp(), fat, total, ff, 2. * ft, tt]);
+        let w = c.log_weight.exp();
+        reference += w * mass;
+        weight += w;
+        parts.push([w, fat, total, ff, 2. * ft, tt]);
     }
     let below = |r: f64| {
         parts
@@ -45,7 +50,7 @@ fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<[f64; 3]> {
     if !(below(0.) < 0.025 && below(1.) > 0.975) {
         return None;
     }
-    Some(values::PERCENTILES.map(|p| {
+    let percentiles = values::PERCENTILES.map(|p| {
         let (mut a, mut b) = (0., 1.);
         for _ in 0..32 {
             let mid = (a + b) / 2.;
@@ -56,7 +61,8 @@ fn percent(bank: &Bank, offset: f64, saved: Option<usize>) -> Option<[f64; 3]> {
             }
         }
         100. * b
-    }))
+    });
+    Some((percentiles, reference / weight))
 }
 
 /// Body fat over a record.
@@ -65,6 +71,9 @@ pub struct Series {
     /// end of the 1σ interval (the central 68%), the median and the upper end,
     /// in percent.
     pub points: Vec<[f64; 4]>,
+    /// For each of `points`, what its percentage is of: the mean of the
+    /// reference mass T and the scanner's offset O, in kg.
+    pub of: Vec<[f64; 2]>,
     /// The scanner's total mass less the scale weight, averaged over the
     /// mornings that have both. Zero when there are none.
     pub offset: f64,
@@ -78,7 +87,7 @@ impl Model {
     /// the readings through its own morning. In hindsight each uses every
     /// reading in the record.
     pub fn series(self, record: &Record, hindsight: bool) -> Result<Series> {
-        let mut points = Vec::new();
+        let (mut points, mut of) = (Vec::new(), Vec::new());
         let mut saved = Vec::new();
         let (mut pairs, mut offset) = (0, 0.);
         let mut anchored = false;
@@ -98,18 +107,20 @@ impl Model {
                     for c in bank.components_mut() {
                         c.past.push(Pair::new(c));
                     }
-                } else if let Some([lo, mid, hi]) = percent(bank, offset, None) {
+                } else if let Some(([lo, mid, hi], mass)) = percent(bank, offset, None) {
                     points.push([date, lo, mid, hi]);
+                    of.push([mass, offset]);
                 }
             }
         })?;
         // Hindsight uses the offset of the whole record throughout.
         for (i, date) in saved.into_iter().enumerate() {
-            if let Some([lo, mid, hi]) = percent(&fit.bank, offset, Some(i)) {
+            if let Some(([lo, mid, hi], mass)) = percent(&fit.bank, offset, Some(i)) {
                 points.push([date, lo, mid, hi]);
+                of.push([mass, offset]);
             }
         }
-        Ok(Series { points, offset, fit })
+        Ok(Series { points, of, offset, fit })
     }
 }
 
@@ -166,44 +177,44 @@ impl Joint {
 
 /// The quantities of [`Morning::recent`], in order.
 pub const RECENT: [Quantity; 9] = [
-    quantity("F", "lb", "fat this morning, on the reference scanner's scale"),
+    quantity("F", "kg", "fat this morning, on the reference scanner's scale"),
     quantity(
         "T",
-        "lb",
+        "kg",
         "reference mass this morning: fat, lean and bone, without temporary weight",
     ),
     quantity(
         "O",
-        "lb",
+        "kg",
         "the scanner's total mass less the scale weight, averaged over the mornings that have \
          both",
     ),
-    quantity("W", "lb", "temporary weight this morning, the day's own fluctuation aside"),
-    quantity("Wheld", "lb", "the food-related weight that the recent days' intake settles at"),
+    quantity("W", "kg", "temporary weight this morning, the day's own fluctuation aside"),
+    quantity("Wheld", "kg", "the food-related weight that the recent days' intake settles at"),
     quantity(
         "Wfed",
-        "lb",
+        "kg",
         "the food-related weight that an intake in balance with expenditure settles at",
     ),
-    quantity("G", "lb/week", "the lean-pace adjustment: lean gained beyond its share"),
+    quantity("G", "kg/week", "the lean-pace adjustment: lean gained beyond its share"),
     quantity(
         "E",
         "kcal/day",
         "energy spent a day over the recent days, the response to food included, on the scale of \
          the food totals",
     ),
-    quantity("P", "lb/week", "the change in reference mass over the recent days (below 0: a loss)"),
+    quantity("P", "kg/week", "the change in reference mass over the recent days (below 0: a loss)"),
 ];
 /// The quantities of [`Morning::since`], in order.
 pub const SINCE: [Quantity; 6] = [
-    quantity("F", "lb", "as in recent"),
-    quantity("T", "lb", "as in recent"),
-    quantity("W", "lb", "as in recent"),
-    quantity("F0", "lb", "F on the first morning of the interval"),
-    quantity("T0", "lb", "T on that morning"),
+    quantity("F", "kg", "as in recent"),
+    quantity("T", "kg", "as in recent"),
+    quantity("W", "kg", "as in recent"),
+    quantity("F0", "kg", "F on the first morning of the interval"),
+    quantity("T0", "kg", "T on that morning"),
     quantity(
         "W0",
-        "lb",
+        "kg",
         "the scale weight expected on that morning less T0: its temporary weight, the day's \
          fluctuation included",
     ),
@@ -288,7 +299,7 @@ mod tests {
 
     #[test]
     fn pooling_components_matches_the_moments_of_their_draws() {
-        const NAMES: [Quantity; 2] = [quantity("a", "lb", "one"), quantity("b", "lb", "another")];
+        const NAMES: [Quantity; 2] = [quantity("a", "kg", "one"), quantity("b", "kg", "another")];
         let draws = [[1., 2.], [3., -1.], [4., 4.], [0., 7.]];
         let mut all = Joint::new(&NAMES);
         draws.iter().for_each(|d| all.add(1., d, |_, _| 0.));

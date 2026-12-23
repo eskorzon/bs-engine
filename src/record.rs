@@ -9,7 +9,7 @@
 //! come first. A phase marked on a day applies to the food of that day.
 
 use crate::values;
-use crate::{Error, Result};
+use crate::{Error, Result, Units, KG_PER_LB as LB};
 
 /// A prescribed or intended diet phase. A mark states an intention. It
 /// carries no numbers and is not a measurement of intake.
@@ -35,7 +35,7 @@ impl Phase {
     }
 }
 
-/// A body composition scan, in lb. The models read its fat. Its total mass
+/// A body composition scan, in kg after screening. The models read its fat. Its total mass
 /// enters only through the offset between the scanner and the scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scan {
@@ -54,11 +54,12 @@ pub struct Scan {
 // is far below one reported unit.
 const ROUND_OFF: f64 = 1e-12;
 fn rounded(x: f64) -> f64 {
-    ((x + ROUND_OFF) * 1000.).round() / 1000.
+    // Keep the resolution of the original scan sum, 0.001 lb.
+    ((x / LB + ROUND_OFF) * 1000.).round() / 1000. * LB
 }
 
 impl Scan {
-    /// The reported total, or the sum of the three parts when it is blank.
+    /// For a scan in kg, the reported total, or the sum of the three parts when it is blank.
     pub fn mass(self) -> Option<f64> {
         self.total.or_else(|| Some(rounded(self.fat? + self.lean? + self.bone?)))
     }
@@ -68,10 +69,10 @@ impl Scan {
     /// fat than lean, or no more than a tenth as much bone as lean.
     fn valid(self) -> bool {
         let fields = [
-            (self.fat, 1., 400.),
-            (self.bone, 1., 15.),
-            (self.lean, 40., 400.),
-            (self.mass(), 50., 800.),
+            (self.fat, LB, 400. * LB),
+            (self.bone, LB, 15. * LB),
+            (self.lean, 40. * LB, 400. * LB),
+            (self.mass(), 50. * LB, 800. * LB),
         ];
         if fields.iter().all(|(x, _, _)| x.is_none())
             || fields.iter().any(|&(x, a, b)| x.is_some_and(|y| !(a..=b).contains(&y)))
@@ -80,15 +81,17 @@ impl Scan {
         }
         let [(f, ff), (b, bb), (l, ll), (t, tt)] =
             fields.map(|(x, a, b)| x.map_or((a, b), |v| (v, v)));
-        let fits =
-            |lo, hi| rounded(lo) - tt <= 0.5 + ROUND_OFF && t - rounded(hi) <= 0.5 + ROUND_OFF;
+        let fits = |lo, hi| {
+            rounded(lo) - tt <= (0.5 + ROUND_OFF) * LB && t - rounded(hi) <= (0.5 + ROUND_OFF) * LB
+        };
         (f <= ll && fits(f + l.max(f) + b, ff.min(ll) + ll + bb))
             || (10. * b <= ll && fits(f + l.max(10. * b) + b, ff + ll + bb.min(ll / 10.)))
     }
 }
 
 /// One line of input: a calendar day, in days since 1970-01-01, and what was
-/// recorded for it. Mass in lb, food in kcal.
+/// recorded for it. Mass in kg by default, food in kcal. [`Record::screen_in`]
+/// accepts pounds as well.
 #[derive(Clone, Debug, Default)]
 pub struct Row {
     pub day: i32,
@@ -139,7 +142,7 @@ impl Exclusion {
 }
 
 /// A screened record: one entry for every morning from the first reading
-/// through the cutoff.
+/// through the cutoff. Masses in a screened record are always kg.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     /// The calendar day of the first morning.
@@ -167,6 +170,11 @@ impl Record {
     /// or set aside on the day it arrives, from what was known by then: a
     /// later reading never changes an earlier decision.
     pub fn screen(rows: &[Row], cutoff: i32) -> Result<Self> {
+        Self::screen_in(rows, cutoff, Units::Kilograms)
+    }
+
+    /// As [`Record::screen`], with one mass unit for all scale and scan readings.
+    pub fn screen_in(rows: &[Row], cutoff: i32, units: Units) -> Result<Self> {
         if !DATES.contains(&cutoff) {
             return Err(Error::Invalid("invalid cutoff date"));
         }
@@ -184,7 +192,14 @@ impl Record {
         let mut pending = ordered.as_slice();
         while let Some(first) = pending.first() {
             let n = pending.partition_point(|r| r.day == first.day);
-            rows.push(merge(&pending[..n], &mut record.excluded));
+            let mut row = merge(&pending[..n], &mut record.excluded);
+            row.weight = row.weight.map(|w| units.to_kg(w));
+            if let Some(s) = &mut row.scan {
+                for field in [&mut s.fat, &mut s.bone, &mut s.lean, &mut s.total] {
+                    *field = field.map(|m| units.to_kg(m));
+                }
+            }
+            rows.push(row);
             pending = &pending[n..];
         }
         let last_mark = rows.iter().rev().find(|r| r.phase.is_some()).map(|r| r.day);
@@ -341,7 +356,7 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
     for row in rows.iter_mut() {
         let day = row.day;
         if let Some(w) = row.weight {
-            if !(50.0 < w && w < 500.0) {
+            if !(50. * LB < w && w < 500. * LB) {
                 row.weight = None;
                 out.push(Exclusion::new(day, "weight", "range"));
             }
@@ -369,8 +384,8 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
         near.extend(neighbors(rows, row.day).filter_map(|(d, v)| (d < row.day).then_some(v)));
         if near.len() >= 2 {
             let m = median(&mut near);
-            let backed = near.iter().any(|v| (w - v).abs() <= 0.03 * w + ROUND_OFF);
-            if (w - m).abs() > 0.12 * m + ROUND_OFF && (!backed || unit_error(w / m)) {
+            let backed = near.iter().any(|v| (w - v).abs() <= 0.03 * w + ROUND_OFF * LB);
+            if (w - m).abs() > 0.12 * m + ROUND_OFF * LB && (!backed || unit_error(w / m)) {
                 rejected.push(i);
             }
         }
@@ -404,8 +419,8 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
 mod tests {
     use super::*;
 
-    fn weighed(day: i32, weight: f64) -> Row {
-        Row { day, weight: Some(weight), ..Row::default() }
+    fn weighed(day: i32, pounds: f64) -> Row {
+        Row { day, weight: Some(pounds * LB), ..Row::default() }
     }
 
     #[test]
@@ -443,8 +458,8 @@ mod tests {
     #[test]
     fn a_weigh_in_is_judged_by_the_readings_before_it() {
         let mut rows: Vec<_> = (0..10).map(|d| weighed(d, 180.)).collect();
-        rows[5].weight = Some(81.6); // kilograms
-        rows[8].weight = Some(205.); // far off and alone
+        rows[5].weight = Some(81.6 * LB); // A reading in kg entered as pounds
+        rows[8].weight = Some(205. * LB); // far off and alone
         let r = Record::screen(&rows, 9).unwrap();
         let weights: Vec<_> = r.days.iter().map(|d| d.weight.is_some()).collect();
         assert_eq!(weights, [true, true, true, true, true, false, true, true, false, true]);
@@ -452,8 +467,8 @@ mod tests {
         // The first readings have nothing before them. Later ones cannot
         // reach back to remove them.
         let mut rows: Vec<_> = (0..10).map(|d| weighed(d, 180.)).collect();
-        rows[0].weight = Some(81.6);
-        assert_eq!(Record::screen(&rows, 9).unwrap().days[0].weight, Some(81.6));
+        rows[0].weight = Some(81.6 * LB);
+        assert_eq!(Record::screen(&rows, 9).unwrap().days[0].weight, Some(81.6 * LB));
     }
 
     #[test]
@@ -471,16 +486,23 @@ mod tests {
 
     #[test]
     fn a_scan_must_add_up_and_the_first_with_fat_sets_the_scanner() {
-        let scan = |fat, bone, lean, total| Scan { fat, bone, lean, total, ..Scan::default() };
+        let scan =
+            |fat: Option<f64>, bone: Option<f64>, lean: Option<f64>, total: Option<f64>| Scan {
+                fat: fat.map(|m| m * LB),
+                bone: bone.map(|m| m * LB),
+                lean: lean.map(|m| m * LB),
+                total: total.map(|m| m * LB),
+                ..Scan::default()
+            };
         assert!(scan(Some(30.), Some(6.), Some(140.), Some(176.)).valid());
         assert!(scan(Some(30.), None, None, None).valid());
         assert!(!scan(Some(30.), Some(6.), Some(140.), Some(190.)).valid());
         assert!(!scan(Some(0.5), None, None, None).valid());
         assert!(!scan(None, None, None, None).valid());
-        assert_eq!(scan(Some(30.), Some(6.), Some(140.), None).mass(), Some(176.));
+        assert_eq!(scan(Some(30.), Some(6.), Some(140.), None).mass(), Some(176. * LB));
         let visit = |day, label: &str, fat| Row {
             day,
-            weight: Some(180.),
+            weight: Some(180. * LB),
             scan: Some(scan(fat, None, None, Some(181.))),
             scanner: label.into(),
             ..Row::default()
