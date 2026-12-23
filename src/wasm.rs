@@ -14,6 +14,8 @@
 //! Only the exported names need the exemption from the unsafe-code lint.
 //! After a trap, discard the instance.
 
+use crate::wire::refuse;
+use crate::Error;
 use std::cell::RefCell;
 
 /// The longest request, and the longest reply, in bytes.
@@ -51,10 +53,10 @@ pub extern "C" fn bs_run() -> usize {
     let bytes = INPUT.with(|slot| slot.take());
     let mut reply = match std::str::from_utf8(&bytes) {
         Ok(text) if !text.is_empty() => crate::run(text),
-        _ => r#"{"error":"a request is UTF-8 text"}"#.to_owned(),
+        _ => refuse(Error::Invalid("a request is UTF-8 text")),
     };
     if reply.len() > REPLY {
-        reply = r#"{"error":"the reply is too long"}"#.to_owned();
+        reply = refuse(Error::Invalid("the reply is too long"));
     }
     let length = reply.len();
     OUTPUT.with(|slot| slot.replace(reply));

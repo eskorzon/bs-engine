@@ -23,6 +23,10 @@
 //! | 4 The revised model                     | `model`, `training` |
 //! | Appendix A, Frozen values               | [`values`]   |
 //!
+//! A request and its reply are text (`wire`), and `interface.json` describes
+//! every member of a reply. Both are written from one set of declarations
+//! (`json`).
+//!
 //! Mass is in lb, energy in kcal, and a calendar day is a count of days
 //! since 1970-01-01.
 //!
@@ -46,6 +50,7 @@
 
 mod day;
 mod filter;
+mod json;
 mod model;
 mod normal;
 mod observe;
@@ -63,9 +68,15 @@ pub use filter::Fit;
 pub use model::{Model, Told};
 pub use normal::Distribution;
 pub use record::{Day, Exclusion, Phase, Record, Row, Scan};
-pub use report::{Joint, Morning, Series, RECENT, SINCE};
+pub use report::{Joint, Morning, Quantity, Series, RECENT, SINCE};
 pub use training::{After, Block};
-pub use wire::run;
+pub use wire::{interface, run};
+
+/// The engine's version, which follows Semantic Versioning. It is the version
+/// of the interface: the request, the reply, this crate's API and the
+/// WebAssembly exports (README, "Versions"). A model has a version of its
+/// own, [`Model::version`], which names what the model computes.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {

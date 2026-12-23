@@ -1,10 +1,26 @@
 {
-  "about": "What a reply says about the cutoff morning. A request with `state=DAYS` gets the morning's `state`, or `withheld` with one of the reasons here: never both, never neither. A test in src/wire.rs holds the engine to these names. Change them here first.",
+  "about": "The interface of this version of the engine: every member of a reply and every name it can hold, with what each means. The engine writes this file from the declarations in src/wire.rs and src/report.rs. The request `interface` gets it, and a test holds the copy in the repository to it. `version` follows Semantic Versioning (README, Versions). The README describes a request.",
+  "version": "0.1.4",
+  "models": {
+    "0.1.3_c": "the original model",
+    "0.1.4": "the revised model"
+  },
+  "reply": {
+    "error": "why the request cannot be answered. A reply with `error` holds nothing else",
+    "model": "the model's version, as the request gave it",
+    "cutoff": "the cutoff day, as the request gave it",
+    "mode": "`Hindsight` for a request with `hindsight`, where every morning is estimated from the whole record. Without it each morning is estimated from the readings up to it",
+    "stopped": "`scanner_change` when a fat scan from another scanner ends the estimates before the cutoff",
+    "points": "body fat in percent on each morning that has an estimate: the day, then the 15.865th, 50th and 84.135th percentiles",
+    "state": "the cutoff morning's joint estimate, for a request with `state=DAYS`",
+    "withheld": "why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets no `state`. Such a request gets `state` or `withheld`: never both, never neither",
+    "visit": "for a request with `visit=`: a forecast of a scan on the cutoff morning. Left out when a fat scan from another scanner has ended the estimates"
+  },
   "withheld": {
-    "missing_anchor": { "is": "no scan has reported fat yet" },
-    "insufficient_weights": { "is": "fewer than five weigh-ins in the last 14 mornings, or less than a week from the oldest of them to the newest, or none in the last three" },
-    "scanner_change": { "is": "a fat scan from another scanner, where the estimates stop" },
-    "implausible": { "is": "a total mass too uncertain to be a body's, or a 95% interval for body fat that leaves 0 to 100%" }
+    "missing_anchor": "no scan has reported fat yet",
+    "insufficient_weights": "fewer than five weigh-ins in the last 14 mornings, or less than a week from the oldest of them to the newest, or none in the last three",
+    "scanner_change": "a fat scan from another scanner, where the estimates stop",
+    "implausible": "a total mass too uncertain to be a body's, or a 95% interval for body fat that leaves 0 to 100%"
   },
   "state": {
     "days": "how many completed days `recent` covers: up to 14, and none from before the interval asked for (the last 14 when the interval is 0)",
@@ -31,5 +47,8 @@
     "F0": { "unit": "lb", "is": "F on the first morning of the interval" },
     "T0": { "unit": "lb", "is": "T on that morning" },
     "W0": { "unit": "lb", "is": "the scale weight expected on that morning less T0: its temporary weight, the day's fluctuation included" }
+  },
+  "visit": {
+    "fat": "the fat that the scan would report, in lb, with the scan's own error: its 2.5th, 15.865th, 50th, 84.135th and 97.5th percentiles"
   }
 }

@@ -109,11 +109,17 @@ The reply to the request above:
 | --- | --- |
 | `points` | For each morning with an estimate: the day, then body fat in percent at the 15.865th, 50th and 84.135th percentiles. A morning has an estimate once a scan has reported fat and the last 14 mornings hold five weigh-ins that span a week, one of them in the last three |
 | `visit.fat` | The forecast scan fat in lb at the 2.5th, 15.865th, 50th, 84.135th and 97.5th percentiles |
-| `state` | [`interface.json`](interface.json) defines every quantity in it |
+| `state` | The cutoff morning's joint estimate, for a request with `state=DAYS` |
 | `withheld` | Why there is no estimate for the cutoff morning: `missing_anchor`, `insufficient_weights`, `scanner_change` or `implausible` |
 | `stopped` | `scanner_change` when the estimates end at another scanner's scan |
 | `mode` | `Hindsight` when it was asked for |
 | `error` | The request could not be answered, and why. Nothing else is in the reply |
+
+[`interface.json`](interface.json) lists every member of a reply, and each quantity in `state` with its unit. The engine writes that file itself. Each part of a reply is declared once in [`wire.rs`](src/wire.rs), and the type, the JSON and the file's entry all come from that declaration ([`json.rs`](src/json.rs)), so a reply cannot hold a name that the file lacks. The request `interface` gets the file:
+
+```sh
+echo interface | cargo run --release > interface.json
+```
 
 Readings are screened before the models see them, each on the day it arrives: a weight outside 50 to 500 lb, a weigh-in more than 12% from the median of the two weeks before it, a scan whose parts do not add up, and rows for one day that disagree are set aside. [`record.rs`](src/record.rs) has the rules.
 
@@ -143,7 +149,8 @@ The module exports its `memory` and three functions. It takes the same request t
 ```js
 const { memory, bs_prepare, bs_run, bs_output } = instance.exports;
 const bytes = new TextEncoder().encode(request);
-new Uint8Array(memory.buffer, bs_prepare(bytes.length), bytes.length).set(bytes);
+const address = bs_prepare(bytes.length); // 0: refused. It may grow the memory, so read memory.buffer after it
+new Uint8Array(memory.buffer, address, bytes.length).set(bytes);
 const length = bs_run();
 const reply = new TextDecoder().decode(new Uint8Array(memory.buffer, bs_output(), length));
 ```
@@ -153,6 +160,12 @@ const reply = new TextDecoder().decode(new Uint8Array(memory.buffer, bs_output()
 A change to any number in [`values.rs`](src/values.rs), or to any equation, makes a new model with a new version. The tests hold the engine to what each model computed when it was frozen: 72 forecasts in [`tests/frozen.txt`](tests/frozen.txt) and eight whole replies in [`tests/replies.txt`](tests/replies.txt), on made-up records.
 
 The program that scored the development data in the technical report is a larger one and is not public. For both models, on each of the 638 forecasts scored there, the five quantiles this engine forecasts agree with that program's to within 10⁻¹² lb.
+
+## Versions
+
+The engine's version is the version of its interface: the request, the reply, the Rust API and the WebAssembly exports. It is the `version` in `Cargo.toml` and in `interface.json`, and it follows [Semantic Versioning](https://semver.org). A change that a caller written for an earlier version would notice is a breaking change: a member, an option or a model removed or renamed, or a unit changed. A new model, option or member is an addition. While the major version is 0, a breaking change raises the minor version and an addition raises the patch, which is how Cargo reads versions.
+
+A model's version is a different thing. It names what the model computes, and it never changes. Engine 0.1.4 is the release that adds model 0.1.4, and the two numbers need not match in later releases.
 
 ## Licence
 

@@ -35,10 +35,14 @@ pub enum Model {
 }
 
 impl Model {
+    /// The models' versions, as a request and a reply give them.
+    pub const ORIGINAL: &'static str = "0.1.3_c";
+    pub const REVISED: &'static str = "0.1.4";
+
     pub fn version(self) -> &'static str {
         match self {
-            Self::Original => "0.1.3_c",
-            Self::Revised(_) => "0.1.4",
+            Self::Original => Self::ORIGINAL,
+            Self::Revised(_) => Self::REVISED,
         }
     }
 

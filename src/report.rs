@@ -112,17 +112,31 @@ impl Model {
     }
 }
 
+/// One quantity of a joint estimate: its name in a reply, its unit and what
+/// it is. `interface.json` lists the quantities as they stand here.
+#[derive(Debug, PartialEq)]
+pub struct Quantity {
+    pub name: &'static str,
+    pub unit: &'static str,
+    pub is: &'static str,
+}
+
+const fn quantity(name: &'static str, unit: &'static str, is: &'static str) -> Quantity {
+    Quantity { name, unit, is }
+}
+
 /// Means and covariances of named quantities over the whole mixture. The
 /// covariance has the spread between the components' means in it.
 pub struct Joint {
-    pub names: &'static [&'static str],
+    /// The quantities, in the order of the mean and of the covariance.
+    pub names: &'static [Quantity],
     weight: f64,
     mean: Vec<f64>,
     square: Vec<Vec<f64>>,
 }
 
 impl Joint {
-    fn new(names: &'static [&'static str]) -> Self {
+    fn new(names: &'static [Quantity]) -> Self {
         let n = names.len();
         Self { names, weight: 0., mean: vec![0.; n], square: vec![vec![0.; n]; n] }
     }
@@ -149,10 +163,50 @@ impl Joint {
     }
 }
 
-/// The quantities of [`Morning::recent`] and [`Morning::since`], by the names
-/// that `interface.json` defines.
-pub const RECENT: [&str; 9] = ["F", "T", "O", "W", "Wheld", "Wfed", "G", "E", "P"];
-pub const SINCE: [&str; 6] = ["F", "T", "W", "F0", "T0", "W0"];
+/// The quantities of [`Morning::recent`], in order.
+pub const RECENT: [Quantity; 9] = [
+    quantity("F", "lb", "fat this morning, on the reference scanner's scale"),
+    quantity(
+        "T",
+        "lb",
+        "reference mass this morning: fat, lean and bone, without temporary weight",
+    ),
+    quantity(
+        "O",
+        "lb",
+        "the scanner's total mass less the scale weight, averaged over the mornings that have \
+         both",
+    ),
+    quantity("W", "lb", "temporary weight this morning, the day's own fluctuation aside"),
+    quantity("Wheld", "lb", "the food-related weight that the recent days' intake settles at"),
+    quantity(
+        "Wfed",
+        "lb",
+        "the food-related weight that an intake in balance with expenditure settles at",
+    ),
+    quantity("G", "lb/week", "the lean-pace adjustment: lean gained beyond its share"),
+    quantity(
+        "E",
+        "kcal/day",
+        "energy spent a day over the recent days, the response to food included, on the scale of \
+         the food totals",
+    ),
+    quantity("P", "lb/week", "the change in reference mass over the recent days (below 0: a loss)"),
+];
+/// The quantities of [`Morning::since`], in order.
+pub const SINCE: [Quantity; 6] = [
+    quantity("F", "lb", "as in recent"),
+    quantity("T", "lb", "as in recent"),
+    quantity("W", "lb", "as in recent"),
+    quantity("F0", "lb", "F on the first morning of the interval"),
+    quantity("T0", "lb", "T on that morning"),
+    quantity(
+        "W0",
+        "lb",
+        "the scale weight expected on that morning less T0: its temporary weight, the day's \
+         fluctuation included",
+    ),
+];
 /// Pace and expenditure are taken over at most this many days.
 const WINDOW: usize = 14;
 
@@ -177,7 +231,7 @@ impl Fit {
     /// constants added to some.
     fn joint<const K: usize>(
         &self,
-        names: &'static [&'static str; K],
+        names: &'static [Quantity; K],
         terms: [Terms; K],
         constants: &[(usize, f64)],
     ) -> Joint {
@@ -233,7 +287,7 @@ mod tests {
 
     #[test]
     fn pooling_components_matches_the_moments_of_their_draws() {
-        const NAMES: [&str; 2] = ["a", "b"];
+        const NAMES: [Quantity; 2] = [quantity("a", "lb", "one"), quantity("b", "lb", "another")];
         let draws = [[1., 2.], [3., -1.], [4., 4.], [0., 7.]];
         let mut all = Joint::new(&NAMES);
         draws.iter().for_each(|d| all.add(1., d, |_, _| 0.));

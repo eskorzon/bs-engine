@@ -3,17 +3,22 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Requests and replies as text, so that one engine serves a command line and
-//! a browser with nothing between. The README describes both.
+//! a browser with nothing between.
 //!
 //! A request is lines of tab-separated fields. The first names the model, the
-//! cutoff day and any options. Each of the rest is one day of the record.
+//! cutoff day and any options. Each of the rest is one day of the record. The
+//! README describes it.
+//!
+//! A reply is JSON. Its parts are declared below, each once, and
+//! `interface.json` is written from the same declarations.
 
+use crate::json::{declare, Json, Object};
 use crate::model::{Model, Told};
 use crate::record::{Phase, Record, Row, Scan};
-use crate::report::{Joint, Morning};
+use crate::report::{Joint, Morning, Quantity, RECENT, SINCE};
 use crate::training::{After, Block};
 use crate::values;
-use crate::{Error, Result};
+use crate::{Error, Result, VERSION};
 use std::fmt::Write;
 
 fn number<T: std::str::FromStr>(s: &str) -> Result<T> {
@@ -137,65 +142,146 @@ impl Asked {
             return Err(Error::Invalid("hindsight has no state"));
         }
         let model = match version {
-            "0.1.3_c" if told == Told::default() => Model::Original,
-            "0.1.3_c" => return Err(Error::Invalid("0.1.3_c takes no training marks")),
-            "0.1.4" => Model::Revised(told),
+            Model::ORIGINAL if told == Told::default() => Model::Original,
+            Model::ORIGINAL => return Err(Error::Invalid("0.1.3_c takes no training marks")),
+            Model::REVISED => Model::Revised(told),
             _ => return Err(Error::Invalid("unknown model")),
         };
         Ok(Self { model, hindsight, state, visit })
     }
 }
 
-/// Why the cutoff morning has no estimate, by its name in `interface.json`.
-#[derive(Clone, Copy)]
-pub(crate) enum Withheld {
-    MissingAnchor,
-    InsufficientWeights,
-    ScannerChange,
-    Implausible,
+declare! {
+    /// Why a reply lacks an estimate.
+    enum Withheld {
+        /// no scan has reported fat yet
+        MissingAnchor = "missing_anchor",
+        /// fewer than five weigh-ins in the last 14 mornings, or less than a week from the oldest
+        /// of them to the newest, or none in the last three
+        InsufficientWeights = "insufficient_weights",
+        /// a fat scan from another scanner, where the estimates stop
+        ScannerChange = "scanner_change",
+        /// a total mass too uncertain to be a body's, or a 95% interval for body fat that leaves
+        /// 0 to 100%
+        Implausible = "implausible",
+    }
 }
 
-impl Withheld {
-    #[cfg(test)]
-    pub(crate) const ALL: [Self; 4] =
-        [Self::MissingAnchor, Self::InsufficientWeights, Self::ScannerChange, Self::Implausible];
+declare! {
+    /// The reply to a request that cannot be answered.
+    struct Refusal {
+        /// why the request cannot be answered. A reply with `error` holds nothing else
+        error: String,
+    }
+}
 
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::MissingAnchor => "missing_anchor",
-            Self::InsufficientWeights => "insufficient_weights",
-            Self::ScannerChange => "scanner_change",
-            Self::Implausible => "implausible",
+declare! {
+    /// The reply to a request. A member that does not apply is left out.
+    struct Reply {
+        /// the model's version, as the request gave it
+        model: &'static str,
+        /// the cutoff day, as the request gave it
+        cutoff: i32,
+        /// `Hindsight` for a request with `hindsight`, where every morning is estimated from the
+        /// whole record. Without it each morning is estimated from the readings up to it
+        mode: Option<&'static str>,
+        /// `scanner_change` when a fat scan from another scanner ends the estimates before the
+        /// cutoff
+        stopped: Option<Withheld>,
+        /// body fat in percent on each morning that has an estimate: the day, then the 15.865th,
+        /// 50th and 84.135th percentiles
+        points: Option<Vec<[f64; 4]>>,
+        /// the cutoff morning's joint estimate, for a request with `state=DAYS`
+        state: Option<State>,
+        /// why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets
+        /// no `state`. Such a request gets `state` or `withheld`: never both, never neither
+        withheld: Option<Withheld>,
+        /// for a request with `visit=`: a forecast of a scan on the cutoff morning. Left out when
+        /// a fat scan from another scanner has ended the estimates
+        visit: Option<Visit>,
+    }
+}
+
+declare! {
+    /// The cutoff morning's joint estimate.
+    struct State {
+        /// how many completed days `recent` covers: up to 14, and none from before the interval
+        /// asked for (the last 14 when the interval is 0)
+        days: usize,
+        /// this morning's quantities: their `names`, `mean` and covariance `cov`
+        recent: Joint,
+        /// this morning against the first morning of the interval asked for, in the same form
+        since: Joint,
+        /// the lean share of a change in mass that food drives (0.1.4: this morning's), then the
+        /// half-life in days and the long-run SD in lb/week of the lean-pace adjustment G
+        share: [f64; 3],
+        /// 0.1.4 only, whose share moves: with F lb of fat it is h × C / (C + F). C in lb, then h
+        /// this morning (1, or less for a lifter in a cut), then the days in which a cut halves h
+        /// (0: the person is not marked as lifting, and h stays 1)
+        curve: Option<[f64; 3]>,
+    }
+}
+
+declare! {
+    /// A forecast of a scan on the cutoff morning.
+    struct Visit {
+        /// the fat that the scan would report, in lb, with the scan's own error: its 2.5th,
+        /// 15.865th, 50th, 84.135th and 97.5th percentiles
+        fat: [f64; 5],
+    }
+}
+
+impl State {
+    fn new(morning: Morning, model: Model) -> Self {
+        let curve = model.told().map(|told| {
+            let halves = if told.lifts { values::LEAN_HALF_LIFE } else { 0. };
+            [values::FORBES, morning.protection, halves]
+        });
+        Self {
+            days: morning.days,
+            recent: morning.recent,
+            since: morning.since,
+            share: [morning.share, values::PACE_HALF_LIFE, values::PACE_SD],
+            curve,
         }
     }
 }
 
-fn joint(out: &mut String, q: &Joint) {
-    let (names, mean, cov) = (q.names, q.mean(), q.covariance());
-    write!(out, r#"{{"names":{names:?},"mean":{mean:?},"cov":{cov:?}}}"#).unwrap();
+/// A quantity is written as its name.
+impl Json for Quantity {
+    fn write(&self, out: &mut String) {
+        self.name.write(out);
+    }
 }
 
-fn state(out: &mut String, m: &Morning, model: Model) {
-    write!(out, r#","state":{{"days":{},"recent":"#, m.days).unwrap();
-    joint(out, &m.recent);
-    out.push_str(r#","since":"#);
-    joint(out, &m.since);
-    let share = [m.share, values::PACE_HALF_LIFE, values::PACE_SD];
-    write!(out, r#","share":{share:?}"#).unwrap();
-    if let Some(told) = model.told() {
-        let halves = if told.lifts { values::LEAN_HALF_LIFE } else { 0. };
-        write!(out, r#","curve":{:?}"#, [values::FORBES, m.protection, halves]).unwrap();
+impl Json for Joint {
+    fn write(&self, out: &mut String) {
+        Object::open(out)
+            .member("names", &self.names)
+            .member("mean", &self.mean())
+            .member("cov", &self.covariance())
+            .close();
     }
-    out.push('}');
 }
 
 /// Answer one request. A request that cannot be answered gets
-/// `{"error": "…"}`.
+/// `{"error":"…"}`. The request `interface` gets [`interface()`].
 pub fn run(input: &str) -> String {
-    reply(input).unwrap_or_else(|e| format!(r#"{{"error":"{e}"}}"#))
+    if input.trim_end() == "interface" {
+        return interface();
+    }
+    match reply(input) {
+        Ok(reply) => reply.json(),
+        Err(error) => refuse(error),
+    }
 }
 
-fn reply(input: &str) -> Result<String> {
+/// The reply to a request that cannot be answered.
+pub(crate) fn refuse(error: Error) -> String {
+    Refusal { error: error.to_string() }.json()
+}
+
+fn reply(input: &str) -> Result<Reply> {
     let mut lines = input.lines();
     let head: Vec<_> = lines.next().unwrap_or_default().split('\t').collect();
     let [version, cutoff, options @ ..] = head.as_slice() else {
@@ -206,72 +292,98 @@ fn reply(input: &str) -> Result<String> {
     let rows =
         lines.filter(|s| !s.is_empty()).map(|s| row(s, cutoff)).collect::<Result<Vec<_>>>()?;
     let mut record = Record::screen(&rows, cutoff)?;
-    let mut out = format!(r#"{{"model":"{}","cutoff":{cutoff}"#, model.version());
-    if hindsight {
-        out.push_str(r#","mode":"Hindsight""#);
-    }
-    let withheld = |out: &mut String, why: Withheld| {
-        write!(out, r#","withheld":"{}""#, why.name()).unwrap();
+    let mut reply = Reply {
+        model: model.version(),
+        cutoff,
+        mode: hindsight.then_some("Hindsight"),
+        stopped: None,
+        points: None,
+        state: None,
+        withheld: None,
+        visit: None,
     };
     if record.reference.is_none() {
-        withheld(&mut out, Withheld::MissingAnchor);
-    } else if record.days.len() > LONGEST {
+        reply.withheld = Some(Withheld::MissingAnchor);
+        return Ok(reply);
+    }
+    if record.days.len() > LONGEST {
         return Err(Error::Invalid("a request spans at most ten years"));
-    } else {
-        // The estimates stop where another scanner's fat begins.
-        if record.keep_reference_scanner() {
-            out.push_str(r#","stopped":"scanner_change""#);
-        }
-        let series = model.series(&record, hindsight)?;
-        write!(out, r#","points":{:?}"#, series.points).unwrap();
-        // Asked for the cutoff morning: its state, or why there is none.
-        if let Some(interval) = interval {
-            if series.points.last().is_some_and(|p| p[0] == cutoff as f64) {
-                state(&mut out, &model.morning(&record, interval, series.offset)?, model);
-            } else if record.end() < cutoff {
-                withheld(&mut out, Withheld::ScannerChange);
-            } else if !record.eligible(record.days.len() - 1) {
-                withheld(&mut out, Withheld::InsufficientWeights);
-            } else {
-                withheld(&mut out, Withheld::Implausible);
-            }
-        }
-        let forecast = visit.and_then(|controlled| series.fit.scan_fat(controlled));
-        if let Some(fat) = forecast.filter(|_| record.end() == cutoff) {
-            write!(out, r#","visit":{{"fat":{:?}}}"#, fat.quantiles()).unwrap();
+    }
+    // The estimates stop where another scanner's fat begins.
+    if record.keep_reference_scanner() {
+        reply.stopped = Some(Withheld::ScannerChange);
+    }
+    let series = model.series(&record, hindsight)?;
+    // Asked for the cutoff morning: its state, or why there is none. One
+    // value holds the answer, so a reply cannot have both or neither.
+    if let Some(interval) = interval {
+        let morning = if series.points.last().is_some_and(|p| p[0] == cutoff as f64) {
+            Ok(State::new(model.morning(&record, interval, series.offset)?, model))
+        } else if record.end() < cutoff {
+            Err(Withheld::ScannerChange)
+        } else if !record.eligible(record.days.len() - 1) {
+            Err(Withheld::InsufficientWeights)
+        } else {
+            Err(Withheld::Implausible)
+        };
+        match morning {
+            Ok(state) => reply.state = Some(state),
+            Err(why) => reply.withheld = Some(why),
         }
     }
-    out.push('}');
-    Ok(out)
+    let forecast = visit.and_then(|controlled| series.fit.scan_fat(controlled));
+    reply.visit =
+        forecast.filter(|_| record.end() == cutoff).map(|fat| Visit { fat: fat.quantiles() });
+    reply.points = Some(series.points);
+    Ok(reply)
+}
+
+/// What `interface.json` says of itself.
+const ABOUT: &str = "The interface of this version of the engine: every member of a reply and \
+    every name it can hold, with what each means. The engine writes this file from the \
+    declarations in src/wire.rs and src/report.rs. The request `interface` gets it, and a test \
+    holds the copy in the repository to it. `version` follows Semantic Versioning (README, \
+    Versions). The README describes a request.";
+
+/// `interface.json`: the engine's version, and what a reply holds.
+pub fn interface() -> String {
+    type Entries = Vec<(&'static str, String)>;
+    let texts = |members: &[(&'static str, &'static str)]| -> Entries {
+        members.iter().map(|&(name, is)| (name, is.trim().json())).collect()
+    };
+    let quantities = |all: &'static [Quantity]| -> Entries {
+        let entry =
+            |q: &Quantity| format!(r#"{{ "unit": {}, "is": {} }}"#, q.unit.json(), q.is.json());
+        all.iter().map(|q| (q.name, entry(q))).collect()
+    };
+    let models = [(Model::ORIGINAL, "the original model"), (Model::REVISED, "the revised model")];
+    let sections = [
+        ("models", texts(&models)),
+        ("reply", texts(&[Refusal::MEMBERS, Reply::MEMBERS].concat())),
+        ("withheld", texts(Withheld::MEMBERS)),
+        ("state", texts(State::MEMBERS)),
+        ("recent", quantities(&RECENT)),
+        ("since", quantities(&SINCE)),
+        ("visit", texts(Visit::MEMBERS)),
+    ];
+    let mut out = format!("{{\n  \"about\": {},\n  \"version\": {}", ABOUT.json(), VERSION.json());
+    for (section, entries) in sections {
+        let lines: Vec<_> =
+            entries.iter().map(|(name, entry)| format!("    {}: {entry}", name.json())).collect();
+        write!(out, ",\n  {}: {{\n{}\n  }}", section.json(), lines.join(",\n")).unwrap();
+    }
+    out + "\n}"
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::report::{RECENT, SINCE};
 
-    /// A reply has exactly the quantities that `interface.json` defines.
+    /// `interface.json` is what this engine writes. To write it again:
+    /// `echo interface | cargo run --release > interface.json`.
     #[test]
-    fn replies_match_the_interface() {
-        let text = include_str!("../interface.json");
-        let section = |name: &str| -> Vec<&str> {
-            let body = text.split_once(&format!("\n  \"{name}\": {{")).unwrap().1;
-            let body = body.split_once("\n  }").unwrap().0;
-            body.lines()
-                .filter_map(|l| l.trim().strip_prefix('"')?.split_once('"'))
-                .map(|p| p.0)
-                .collect()
-        };
-        let same = |has: &[&str], mut defined: Vec<&str>| {
-            let mut has = has.to_vec();
-            has.sort_unstable();
-            defined.sort_unstable();
-            assert_eq!(has, defined);
-        };
-        same(&RECENT, section("recent"));
-        same(&SINCE, section("since"));
-        same(&Withheld::ALL.map(Withheld::name), section("withheld"));
-        same(&["days", "recent", "since", "share", "curve"], section("state"));
+    fn the_interface_file_is_this_engines() {
+        assert_eq!(run("interface\n") + "\n", include_str!("../interface.json"));
     }
 
     #[test]
