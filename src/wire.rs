@@ -211,8 +211,10 @@ declare! {
         /// why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets
         /// no `state`. Such a request gets `state` or `withheld`: never both, never neither
         withheld: Option<Withheld>,
-        /// for a request with `visit=`: a forecast of a scan on the cutoff morning. Left out when
-        /// a fat scan from another scanner has ended the estimates
+        /// for `visit=true` (controlled) or `visit=false` (ordinary), the distribution for a scan
+        /// on the cutoff morning. To forecast a withheld scan, omit its scan fields and keep the
+        /// independent scale reading. All supplied scans enter the fit. Absent without an anchor
+        /// or after a change of scanner
         visit: Option<Visit>,
     }
 }
@@ -231,9 +233,10 @@ declare! {
         /// the lean share of a change in mass that food drives (0.1.4: this morning's), then the
         /// half-life in days and the long-run 1σ of G in the requested mass unit per week
         share: [f64; 3],
-        /// 0.1.4 only, whose share moves: h × C / (C + F) with C and F in the requested unit. C, then h
-        /// this morning (1, or less for a lifter in a cut), then the days in which a cut halves h
-        /// (0: the person is not marked as lifting, and h stays 1)
+        /// 0.1.4 only. The three values are C in the requested unit, the multiplier h this morning,
+        /// and the half-life of h in cut days (0 for a non-lifter, with h fixed at 1).
+        /// The instantaneous share is h × C / (C + max(F, floor)), with a floor of 0.45359237 kg
+        /// or 1 lb. The next step uses the average of the opening and closing multipliers.
         curve: Option<[f64; 3]>,
     }
 }
@@ -311,7 +314,7 @@ pub fn run(input: &str) -> String {
     if input.trim_end() == "interface" {
         return interface();
     }
-    match reply(input) {
+    match reply(input, false) {
         Ok(reply) => reply.json(),
         Err(error) => refuse(error),
     }
@@ -320,10 +323,10 @@ pub fn run(input: &str) -> String {
 /// The body fat estimates alone, which are a reply's `points`, or why there
 /// are none.
 pub fn estimates(request: &str) -> std::result::Result<Vec<[f64; 4]>, String> {
-    let reply = reply(request).map_err(|error| error.to_string())?;
+    let reply = reply(request, true).map_err(|error| error.to_string())?;
     match reply.points {
         Some(points) if !points.is_empty() => Ok(points),
-        Some(_) => Err(Withheld::InsufficientWeights),
+        Some(_) => Err(reply.withheld.unwrap_or(Withheld::InsufficientWeights)),
         None => Err(Withheld::MissingAnchor),
     }
     .map_err(|why| {
@@ -337,7 +340,7 @@ pub(crate) fn refuse(error: Error) -> String {
     Refusal { error: error.to_string() }.json()
 }
 
-fn reply(input: &str) -> Result<Reply> {
+fn reply(input: &str, explain_empty: bool) -> Result<Reply> {
     let mut lines = input.lines();
     let head: Vec<_> = lines.next().unwrap_or_default().split('\t').collect();
     let [version, cutoff, options @ ..] = head.as_slice() else {
@@ -373,22 +376,21 @@ fn reply(input: &str) -> Result<Reply> {
         reply.stopped = Some(Withheld::ScannerChange);
     }
     let series = model.series(&record, hindsight)?;
-    // Asked for the cutoff morning: its state, or why there is none. One
-    // value holds the answer, so a reply cannot have both or neither.
-    if let Some(interval) = interval {
-        let morning = if series.points.last().is_some_and(|p| p[0] == cutoff as f64) {
-            Ok(State::new(model.morning(&record, interval, series.offset)?, model, units))
-        } else if record.end() < cutoff {
-            Err(Withheld::ScannerChange)
-        } else if !record.eligible(record.days.len() - 1) {
-            Err(Withheld::InsufficientWeights)
-        } else {
-            Err(Withheld::Implausible)
-        };
-        match morning {
-            Ok(state) => reply.state = Some(state),
-            Err(why) => reply.withheld = Some(why),
+    // The chart needs a reason even without a state request. The JSON
+    // response keeps its existing contract for requests without state.
+    if series.points.last().is_some_and(|p| p[0] == cutoff as f64) {
+        if let Some(days) = interval {
+            reply.state =
+                Some(State::new(model.morning(&record, days, series.offset)?, model, units));
         }
+    } else if interval.is_some() || (explain_empty && series.points.is_empty()) {
+        reply.withheld = Some(if record.end() < cutoff {
+            Withheld::ScannerChange
+        } else if !record.eligible(record.days.len() - 1) {
+            Withheld::InsufficientWeights
+        } else {
+            Withheld::Implausible
+        });
     }
     let forecast = visit.and_then(|controlled| series.fit.scan_fat(controlled));
     reply.visit = forecast
@@ -446,6 +448,51 @@ mod tests {
     #[test]
     fn the_interface_file_is_this_engines() {
         assert_eq!(run("interface\n") + "\n", include_str!("../interface.json"));
+    }
+
+    fn week(model: &str, options: &str, initial: &str, last: &str) -> String {
+        let mut text = format!("{model}\t7{options}");
+        for d in 0..8 {
+            let fat = match d {
+                0 => initial,
+                7 => last,
+                _ => "-",
+            };
+            write!(text, "\n{d}\t82\t-\t-\t{fat}\t-\t-\t-\t1\tdxa").unwrap();
+        }
+        text
+    }
+
+    #[test]
+    fn inconsistent_scans_still_give_finite_joint_moments() {
+        for model in [Model::ORIGINAL, Model::REVISED] {
+            let text = week(model, "\tstate=7", "15", "32");
+            let result = run(&text);
+            assert!(result.contains("\"state\":"));
+            assert!(!result.contains("NaN") && !result.contains("inf"));
+        }
+    }
+
+    #[test]
+    fn the_chart_reports_the_reason_for_an_empty_series() {
+        let text = week(Model::REVISED, "", "0.46", "-");
+        assert!(estimates(&text).unwrap_err().contains("95% interval"));
+        let other = week(Model::ORIGINAL, "", "15", "16")
+            .replace("16\t-\t-\t-\t1\tdxa", "16\t-\t-\t-\t1\tanother");
+        assert!(estimates(&other).unwrap_err().contains("another scanner"));
+    }
+
+    #[test]
+    fn a_visit_uses_the_observations_the_caller_supplies() {
+        for model in [Model::ORIGINAL, Model::REVISED] {
+            let forecast = |options, last| {
+                reply(&week(model, options, "15", last), false).unwrap().visit.unwrap().fat
+            };
+            let blind = forecast("\tvisit=true", "-");
+            let ordinary = forecast("\tvisit=false", "-");
+            assert!(ordinary[4] - ordinary[0] > blind[4] - blind[0]);
+            assert!(forecast("\tvisit=true", "16")[2] > blind[2]);
+        }
     }
 
     #[test]

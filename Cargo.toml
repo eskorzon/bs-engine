@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.75"
 description = "Two state-space models that estimate body fat between scans from daily weigh-ins, food totals and phase marks"
 license = "MPL-2.0"
+repository = "https://github.com/eskorzon/bs-engine"
 publish = false
 
 [lib]

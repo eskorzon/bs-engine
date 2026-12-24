@@ -9,7 +9,7 @@
 //! come first. A phase marked on a day applies to the food of that day.
 
 use crate::values;
-use crate::{Error, Result, Units, KG_PER_LB as LB};
+use crate::{Error, Result, Units};
 
 /// A prescribed or intended diet phase. A mark states an intention. It
 /// carries no numbers and is not a measurement of intake.
@@ -50,12 +50,21 @@ pub struct Scan {
     pub scanner: usize,
 }
 
-// Decimal ties must not turn on roundoff in a sum of three masses. 1e-12 lb
-// is far below one reported unit.
-const ROUND_OFF: f64 = 1e-12;
-fn rounded(x: f64) -> f64 {
-    // Keep the resolution of the original scan sum, 0.001 lb.
-    ((x / LB + ROUND_OFF) * 1000.).round() / 1000. * LB
+// Broad check for likely entry errors in adult weigh-ins, applied after
+// unit conversion. A value outside the range is omitted, never clipped.
+// One rounding allowance keeps the endpoints inclusive after a unit round trip.
+const SCALE_RANGE_KG: std::ops::RangeInclusive<f64> =
+    (20.0 - ROUND_OFF_KG)..=(250.0 + ROUND_OFF_KG);
+
+// Scan checks are separate. Only a reconstructed scan total is rounded.
+// The small tolerance resolves ties when adding parts.
+const SCAN_STEP_KG: f64 = 0.000_453_592_37;
+const SCAN_TOLERANCE_KG: f64 = 0.226_796_185;
+const ROUND_OFF_KG: f64 = 4.535_923_7e-13;
+const RATIO_EPSILON: f64 = 1e-12;
+
+fn rounded(kg: f64) -> f64 {
+    ((kg + ROUND_OFF_KG) / SCAN_STEP_KG).round() * SCAN_STEP_KG
 }
 
 impl Scan {
@@ -65,14 +74,15 @@ impl Scan {
     }
 
     /// Every reported part is in range, and the blanks can be filled so that
-    /// the parts add up to the total within half a pound. A body has no more
+    /// the parts add up to the total within 0.227 kg. A body has no more
     /// fat than lean, or no more than a tenth as much bone as lean.
     fn valid(self) -> bool {
+        // Reported mass, inclusive lower and upper limits in kg.
         let fields = [
-            (self.fat, LB, 400. * LB),
-            (self.bone, LB, 15. * LB),
-            (self.lean, 40. * LB, 400. * LB),
-            (self.mass(), 50. * LB, 800. * LB),
+            (self.fat, 0.453_592_37, 181.436_948),
+            (self.bone, 0.453_592_37, 6.803_885_55),
+            (self.lean, 18.143_694_8, 181.436_948),
+            (self.mass(), 22.679_618_5, 362.873_896),
         ];
         if fields.iter().all(|(x, _, _)| x.is_none())
             || fields.iter().any(|&(x, a, b)| x.is_some_and(|y| !(a..=b).contains(&y)))
@@ -81,9 +91,8 @@ impl Scan {
         }
         let [(f, ff), (b, bb), (l, ll), (t, tt)] =
             fields.map(|(x, a, b)| x.map_or((a, b), |v| (v, v)));
-        let fits = |lo, hi| {
-            rounded(lo) - tt <= (0.5 + ROUND_OFF) * LB && t - rounded(hi) <= (0.5 + ROUND_OFF) * LB
-        };
+        let tolerance = SCAN_TOLERANCE_KG + ROUND_OFF_KG;
+        let fits = |lo, hi| rounded(lo) - tt <= tolerance && t - rounded(hi) <= tolerance;
         (f <= ll && fits(f + l.max(f) + b, ff.min(ll) + ll + bb))
             || (10. * b <= ll && fits(f + l.max(10. * b) + b, ff + ll + bb.min(ll / 10.)))
     }
@@ -270,7 +279,8 @@ impl Record {
     /// reported: five in the last fourteen mornings, spanning at least seven
     /// days, one of them in the latest three.
     pub fn eligible(&self, i: usize) -> bool {
-        let recent = self.days[..=i].iter().rev().take(14).enumerate();
+        let Some(days) = self.days.get(..=i) else { return false };
+        let recent = days.iter().rev().take(14).enumerate();
         let ages: Vec<usize> =
             recent.filter(|(_, d)| d.weight.is_some()).map(|(age, _)| age).collect();
         match (ages.first(), ages.last()) {
@@ -340,7 +350,7 @@ fn median(v: &mut [f64]) -> f64 {
 fn unit_error(ratio: f64) -> bool {
     [(0.40, 0.52), (0.08, 0.125), (8., 12.5)]
         .iter()
-        .any(|&(a, b)| ratio >= a - ROUND_OFF && ratio <= b + ROUND_OFF)
+        .any(|&(a, b)| ratio >= a - RATIO_EPSILON && ratio <= b + RATIO_EPSILON)
 }
 
 /// Weigh-ins within two weeks of a day.
@@ -356,7 +366,7 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
     for row in rows.iter_mut() {
         let day = row.day;
         if let Some(w) = row.weight {
-            if !(50. * LB < w && w < 500. * LB) {
+            if !SCALE_RANGE_KG.contains(&w) {
                 row.weight = None;
                 out.push(Exclusion::new(day, "weight", "range"));
             }
@@ -384,8 +394,8 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
         near.extend(neighbors(rows, row.day).filter_map(|(d, v)| (d < row.day).then_some(v)));
         if near.len() >= 2 {
             let m = median(&mut near);
-            let backed = near.iter().any(|v| (w - v).abs() <= 0.03 * w + ROUND_OFF * LB);
-            if (w - m).abs() > 0.12 * m + ROUND_OFF * LB && (!backed || unit_error(w / m)) {
+            let backed = near.iter().any(|v| (w - v).abs() <= 0.03 * w + ROUND_OFF_KG);
+            if (w - m).abs() > 0.12 * m + ROUND_OFF_KG && (!backed || unit_error(w / m)) {
                 rejected.push(i);
             }
         }
@@ -418,6 +428,45 @@ fn screen_readings(rows: &mut [Row], cutoff: i32, out: &mut Vec<Exclusion>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The existing input fixtures were recorded in pounds.
+    use crate::KG_PER_LB as LB;
+
+    #[test]
+    fn mass_limits_and_scan_rounding_are_metric_in_both_input_modes() {
+        for (kg, valid) in [
+            (19.999, false),
+            (20., true),
+            (21., true),
+            (81., true),
+            (240., true),
+            (250., true),
+            (250.001, false),
+            (f64::NAN, false),
+        ] {
+            for unit in [Units::Kilograms, Units::Pounds] {
+                let weight = unit.mass(kg);
+                let row = Row { day: 0, weight: Some(weight), ..Row::default() };
+                let r = Record::screen_in(&[row], 0, unit).unwrap();
+                assert_eq!(r.excluded.is_empty(), valid, "{kg} kg as {unit:?}");
+                if valid {
+                    assert!((r.days[0].weight.unwrap() - kg).abs() < 1e-12);
+                } else {
+                    let reason = if kg.is_finite() { "range" } else { "nonfinite" };
+                    assert_eq!(r.excluded, [Exclusion::new(0, "weight", reason)]);
+                }
+            }
+        }
+        let step = SCAN_STEP_KG;
+        assert_eq!(rounded(175_000.5 * step), 175_001. * step);
+        assert_eq!(rounded(175_000.499 * step), 175_000. * step);
+        let scan = Scan { fat: Some(13.), bone: Some(3.), lean: Some(64.), ..Scan::default() };
+        let sum = scan.mass().unwrap();
+        for sign in [-1., 1.] {
+            assert!(Scan { total: Some(sum + sign * SCAN_TOLERANCE_KG), ..scan }.valid());
+            assert!(!Scan { total: Some(sum + sign * (SCAN_TOLERANCE_KG + step)), ..scan }.valid());
+        }
+    }
 
     fn weighed(day: i32, pounds: f64) -> Row {
         Row { day, weight: Some(pounds * LB), ..Row::default() }
@@ -499,7 +548,7 @@ mod tests {
         assert!(!scan(Some(30.), Some(6.), Some(140.), Some(190.)).valid());
         assert!(!scan(Some(0.5), None, None, None).valid());
         assert!(!scan(None, None, None, None).valid());
-        assert_eq!(scan(Some(30.), Some(6.), Some(140.), None).mass(), Some(176. * LB));
+        assert_eq!(scan(Some(30.), Some(6.), Some(140.), None).mass(), Some(79.832_257_12));
         let visit = |day, label: &str, fat| Row {
             day,
             weight: Some(180. * LB),

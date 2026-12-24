@@ -106,13 +106,17 @@ impl Component {
         c.mean[T] = mass;
         c.mean[X] = spent;
         c.mean[R] = c.mean[X] / NET;
-        c.mean[I] = c.mean[R];
+        c.mean[I] = c.mean[R] + values::PRIOR_BALANCE / NET;
+        c.mean[H] = values::PRIOR_FOOD_WEIGHT;
+        c.mean[S] = values::PRIOR_SLOW;
+        c.mean[Z] = values::PRIOR_DAILY;
+        c.mean[G] = values::PRIOR_PACE;
         for (i, sd) in [
             (F, fat_sd),
             (H, values::PRIOR_FOOD_WEIGHT_SD),
-            (S, values::SLOW_SD),
-            (Z, values::DAILY_SD),
-            (G, values::PACE_SD),
+            (S, values::PRIOR_SLOW_SD),
+            (Z, values::PRIOR_DAILY_SD),
+            (G, values::PRIOR_PACE_SD),
             (I, values::PRIOR_BALANCE_SD / NET),
         ] {
             c.cov[i][i] = sd * sd;
@@ -209,7 +213,7 @@ mod tests {
         close(balance, 0.);
         close(var.sqrt(), 525.);
         close(c.cov[X][X].sqrt(), 720.);
-        close(c.cov[T][T].sqrt(), 10_009_f64.sqrt() * crate::KG_PER_LB);
+        close(c.cov[T][T].sqrt(), 45.379_644_066_092_77);
         for i in 0..N {
             for j in 0..N {
                 close(c.cov[i][j], c.cov[j][i]);

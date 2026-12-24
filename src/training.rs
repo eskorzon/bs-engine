@@ -7,7 +7,7 @@
 //! block of new or harder training.
 
 use crate::record::Record;
-use crate::values::{self, FORBES, LEAN_HALF_LIFE};
+use crate::values::{self, FORBES};
 use crate::{Error, Result};
 
 /// The lean share of a food-driven change at this much fat, in kg (report,
@@ -33,7 +33,12 @@ impl Protection {
     /// Step over one day. Returns the multiplier averaged over the day, which
     /// is what the day's share uses.
     pub fn step(&mut self, cut: bool) -> f64 {
-        let a = 2_f64.powf(-1. / LEAN_HALF_LIFE);
+        self.advance(cut, values::CUT_HALF_LIFE, values::RECOVERY_HALF_LIFE)
+    }
+
+    fn advance(&mut self, cut: bool, entry: f64, recovery: f64) -> f64 {
+        let half_life = if cut { entry } else { recovery };
+        let a = 2_f64.powf(-1. / half_life);
         let was = self.0;
         self.0 = if cut { was * a } else { 1. - (1. - was) * a };
         0.5 * (was + self.0)
@@ -92,6 +97,20 @@ pub(crate) struct Drive {
     block: Block,
     pace: f64,
     water: f64,
+    rates: Rates,
+    lean_days: f64,
+}
+
+/// The filter carries posterior deviations at its own rates. Each programmed
+/// trajectory has a separate clock. All fields below are one-day retentions.
+#[derive(Clone, Copy, Debug)]
+struct Rates {
+    pace: f64,
+    lean: f64,
+    slow: f64,
+    rise: f64,
+    drain: f64,
+    fade: f64,
 }
 
 impl Drive {
@@ -103,17 +122,52 @@ impl Drive {
         if fat <= 0. {
             return None;
         }
-        let (size, pace) = if block.beginner {
+        Some(Self::from_anchor(
+            block,
+            fat,
+            values::PACE_HALF_LIFE,
+            values::SLOW_RATE,
+            values::BLOCK_LEAN_HALF_LIFE,
+            values::BLOCK_WATER_RISE_DAYS,
+            values::BLOCK_WATER_DRAIN_DAYS,
+        ))
+    }
+
+    fn from_anchor(
+        block: Block,
+        fat: f64,
+        pace_days: f64,
+        slow_rate: f64,
+        lean_days: f64,
+        rise_days: f64,
+        drain_days: f64,
+    ) -> Self {
+        let (size, nominal) = if block.beginner {
             (values::BLOCK_BEGINNER, values::BLOCK_PACE_BEGINNER)
         } else {
             (values::BLOCK_TRAINED, values::BLOCK_PACE_TRAINED)
         };
-        // A third of the size A is the water's effect on reported fat, so the
-        // water itself is A / (3 f₀), with f₀ the fat share at that scan.
-        let water = size / 3. / (1. - FORBES / (FORBES + fat));
-        // Retain the original resolution of one millionth of a pound.
-        let step = crate::KG_PER_LB / 1e6;
-        Some(Self { block, pace, water: (water / step).round() * step })
+        let rates = Rates {
+            pace: 2_f64.powf(-1. / pace_days),
+            lean: 2_f64.powf(-1. / lean_days),
+            slow: (-slow_rate).exp(),
+            rise: (-1. / rise_days).exp(),
+            drain: (-1. / drain_days).exp(),
+            fade: 2_f64.powf(-1. / values::FADE_HALF_LIFE),
+        };
+        // A step starting at g contributes g (1 - pace) / (7 k_g) kg.
+        // Convert the block's desired first-day increment to that initial
+        // rate. Keep the original rounded rate for the published model.
+        let pace = if pace_days == lean_days && lean_days == values::BLOCK_LEAN_HALF_LIFE {
+            nominal
+        } else {
+            let lean = size * (1. - values::BLOCK_WATER_SHARE);
+            let k = std::f64::consts::LN_2 / pace_days;
+            7. * k * lean * (1. - rates.lean) / (1. - rates.pace)
+        };
+        let water = size * values::BLOCK_WATER_SHARE / (1. - FORBES / (FORBES + fat));
+        let step = values::BLOCK_RESOLUTION;
+        Self { block, pace, water: (water / step).round() * step, rates, lean_days }
     }
 
     /// The step that leaves `day` (report, Table "The training rule" and
@@ -124,27 +178,40 @@ impl Drive {
         if day < first {
             return out;
         }
-        if day == first {
-            out.pace = self.pace;
-            out.variance = values::BLOCK_PACE_SD * values::BLOCK_PACE_SD;
-        }
+        let r = self.rates;
+        // Add only the difference between the desired path and the part
+        // already carried by the stochastic state. Preserve all innovations.
         let Some(end) = end.filter(|&end| day >= end) else {
-            out.water = self.water * (1. - (-values::SLOW_RATE).exp());
+            let n = day - first;
+            if n == 0 {
+                out.pace = self.pace;
+                out.variance = values::BLOCK_PACE_SD * values::BLOCK_PACE_SD;
+            } else if r.lean != r.pace {
+                out.pace = self.pace * (r.lean - r.pace) * r.lean.powi(n - 1);
+            }
+            out.water = self.water * (1. - r.rise);
+            if r.rise != r.slow {
+                let previous = self.water * (1. - r.rise.powi(n));
+                out.water += (r.rise - r.slow) * previous;
+            }
             return out;
         };
-        let left = 2_f64.powf(-f64::from(end - first) / LEAN_HALF_LIFE);
-        if day == end {
-            // Take out what remains of the first day's addition.
-            out.pace -= self.pace * left;
+        let n = end - first;
+        let days = day - end;
+        let left = 2_f64.powf(-f64::from(n) / self.lean_days);
+        if days == 0 {
+            // The last programmed pace has already decayed once in g.
+            out.pace =
+                -self.pace * if r.lean == r.pace { left } else { r.pace * r.lean.powi(n - 1) };
         }
         if after == After::Stopped {
-            // The pace that takes the lean down by the factor b a day, less
-            // what yesterday's own addition still carries.
-            let a = 2_f64.powf(-1. / LEAN_HALF_LIFE);
-            let b = 2_f64.powf(-1. / values::FADE_HALF_LIFE);
-            let start = self.pace * (1. - left) * (b - 1.) / (1. - a);
-            let days = day - end;
-            out.pace += if days == 0 { start } else { start * (b - a) * b.powi(days - 1) };
+            let start = self.pace * (1. - left) * (r.fade - 1.) / (1. - r.lean);
+            out.pace +=
+                if days == 0 { start } else { start * (r.fade - r.pace) * r.fade.powi(days - 1) };
+        }
+        if r.drain != r.slow {
+            let previous = self.water * (1. - r.rise.powi(n)) * r.drain.powi(days);
+            out.water = (r.drain - r.slow) * previous;
         }
         out
     }
@@ -216,6 +283,59 @@ mod tests {
     }
 
     #[test]
+    fn distinct_clocks_leave_the_residuals_and_the_nominal_paths_separate() {
+        // Deliberately choose unequal rates, simulate the filter carrying
+        // extra initial residuals, and compare with independent closed forms.
+        for after in [After::Eased, After::Stopped] {
+            for (pace, slow, growth, rise, drain) in
+                [(14., 0.20, 35., 6., 13.), (42., 0.05, 14., 15., 3.), (28., 0.10, 28., 7., 21.)]
+            {
+                let b = block(100, Some(140), after);
+                let drive = Drive::from_anchor(b, 18., pace, slow, growth, rise, drain);
+                let k = std::f64::consts::LN_2 / pace;
+                let (mut g, mut s, mut lean) = (0.03, -0.14, 0.);
+                let size = BLOCK_TRAINED * (1. - values::BLOCK_WATER_SHARE);
+                for n in 1..=300 {
+                    let p = drive.on(99 + n);
+                    g += p.pace;
+                    lean += g * (1. - (-k).exp()) / (7. * k);
+                    g *= (-k).exp();
+                    s = s * (-slow).exp() + p.water;
+                    let active = f64::from(n.min(40));
+                    let off = f64::from((n - 40).max(0));
+                    let fade = if after == After::Stopped { 2_f64.powf(-off / 245.) } else { 1. };
+                    let residual = 0.03 * (1. - (-k * f64::from(n)).exp()) / (7. * k);
+                    let expected = size * (1. - 2_f64.powf(-active / growth)) * fade + residual;
+                    assert!((lean - expected).abs() < 4e-6);
+                    let water = drive.water * (1. - (-active / rise).exp()) * (-off / drain).exp();
+                    near(s, water - 0.14 * (-slow * f64::from(n)).exp());
+                    assert_eq!(p.variance > 0., n == 1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_shorter_cut_clock_does_not_speed_up_recovery() {
+        let mut h = Protection::NONE;
+        for _ in 0..14 {
+            h.advance(true, 14., 56.);
+        }
+        near(h.now(), 0.5);
+        for _ in 0..56 {
+            h.advance(false, 14., 56.);
+        }
+        near(h.now(), 0.75);
+    }
+
+    #[test]
+    fn weekly_rates_match_the_reference_in_kg() {
+        assert_eq!(values::BLOCK_PACE_TRAINED, 0.097_990_013_283_47);
+        assert_eq!(values::BLOCK_PACE_BEGINNER, 0.198_599_976_096_06);
+        assert_eq!(values::BLOCK_PACE_SD, 0.117_902_264_734_1);
+    }
+
+    #[test]
     fn protection_halves_in_28_days_and_recovers_at_the_same_rate() {
         let mut p = Protection::NONE;
         assert_eq!(p.step(false), 1.);
@@ -231,7 +351,7 @@ mod tests {
 
     #[test]
     fn the_share_is_forbess_and_a_block_must_make_sense() {
-        near(share(27. * crate::KG_PER_LB), 22.9 / 49.9);
+        near(share(12.), 10.387_265_273 / (10.387_265_273 + 12.));
         assert_eq!(share(0.2), share(values::FORBES_FLOOR));
         assert!(block(10, Some(20), After::Stopped).check().is_ok());
         assert!(block(10, None, After::Eased).check().is_ok());

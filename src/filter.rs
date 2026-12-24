@@ -36,8 +36,8 @@ pub(crate) struct Bank {
 
 impl Bank {
     fn empty(scans: usize, foods: usize) -> Self {
-        let scans = 1 << scans.min(values::ERROR_MEMORY);
-        let foods = 1 << foods.min(values::ERROR_MEMORY);
+        let scans = 1 << scans.min(values::SCAN_ERROR_MEMORY);
+        let foods = 1 << foods.min(values::FOOD_ERROR_MEMORY);
         Self { slots: vec![None; AGES * scans * foods], scans, foods }
     }
 
@@ -150,7 +150,9 @@ impl Fit {
     }
 
     /// What a scan this morning would report for fat, with the scan's own
-    /// error in it, at a controlled visit or otherwise.
+    /// error in it, at a controlled visit or otherwise. For a forecast,
+    /// omit the scan being predicted before fitting the record. This
+    /// distribution conditions on every scan that was supplied to the fit.
     pub fn scan_fat(&self, controlled: bool) -> Option<Distribution> {
         let mut out = Vec::new();
         for (w, m, s) in self.fat()?.0 {
