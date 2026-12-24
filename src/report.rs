@@ -75,7 +75,7 @@ pub struct Series {
     /// reference mass T and the scanner's offset O, in kg.
     pub of: Vec<[f64; 2]>,
     /// The scanner's total mass less the scale weight, averaged over the
-    /// mornings that have both. Zero when there are none.
+    /// fat scan mornings that have both. Zero when there are none.
     pub offset: f64,
     /// The state on the last morning.
     pub fit: Fit,
@@ -155,6 +155,11 @@ impl Joint {
 
     /// Add one normal component.
     fn add(&mut self, w: f64, m: &[f64], cov: impl Fn(usize, usize) -> f64) {
+        // A component with negligible likelihood can have exp(log_weight) == 0.
+        // If it arrives first, w / self.weight would otherwise be 0 / 0.
+        if w == 0. {
+            return;
+        }
         self.weight += w;
         let d: Vec<f64> = m.iter().zip(&self.mean).map(|(x, a)| x - a).collect();
         let step = w / self.weight;
@@ -186,8 +191,8 @@ pub const RECENT: [Quantity; 9] = [
     quantity(
         "O",
         "kg",
-        "the scanner's total mass less the scale weight, averaged over the mornings that have \
-         both",
+        "the scanner's total mass less the scale weight, averaged over the fat scan mornings \
+         that have both",
     ),
     quantity("W", "kg", "temporary weight this morning, the day's own fluctuation aside"),
     quantity("Wheld", "kg", "the food-related weight that the recent days' intake settles at"),
@@ -264,7 +269,8 @@ impl Model {
     /// `offset` is the scanner's offset from [`Series::offset`]. The filter
     /// keeps one earlier morning at a time, so this takes two passes.
     pub fn morning(self, record: &Record, interval: usize, offset: f64) -> Result<Morning> {
-        let last = record.days.len() - 1;
+        let last =
+            record.days.len().checked_sub(1).ok_or(crate::Error::Invalid("no such morning"))?;
         let days = (if interval == 0 { WINDOW } else { interval.min(WINDOW) }).min(last);
         let (per_day, per_week) =
             if days > 0 { (1. / days as f64, 7. / days as f64) } else { (0., 0.) };
@@ -298,6 +304,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_morning_in_an_empty_record() {
+        let record = Record::screen(&[], 59).unwrap();
+        assert!(!record.eligible(0));
+        assert!(matches!(Model::Original.morning(&record, 7, 0.), Err(crate::Error::Invalid(_))));
+    }
+
+    #[test]
     fn pooling_components_matches_the_moments_of_their_draws() {
         const NAMES: [Quantity; 2] = [quantity("a", "kg", "one"), quantity("b", "kg", "another")];
         let draws = [[1., 2.], [3., -1.], [4., 4.], [0., 7.]];
@@ -309,10 +322,12 @@ mod tests {
         };
         // Two components with their own spread give the same total.
         let mut parts = Joint::new(&NAMES);
+        parts.add(0., &[3., 8.], |_, _| 0.);
         for pair in draws.chunks(2) {
             let m: Vec<f64> = (0..2).map(|k| (pair[0][k] + pair[1][k]) / 2.).collect();
             parts.add(0.5, &m, |i, j| (pair[0][i] - pair[1][i]) * (pair[0][j] - pair[1][j]) / 4.);
         }
+        assert_eq!(parts.mean(), all.mean());
         for (i, j) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
             assert!((all.covariance()[i][j] - direct(i, j)).abs() < 1e-12);
             assert!((parts.covariance()[i][j] - direct(i, j)).abs() < 1e-12);

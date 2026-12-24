@@ -18,9 +18,13 @@ Body fat on every morning between scans.
   bs-engine --csv FILE --json [OPTION ...]   the full reply
   bs-engine < request.txt                    the reply to a request
 
-Options: model=0.1.3 or model=0.1.4 (default), cutoff=YYYY-MM-DD, units=lb, lifts,
-and the others in the README. The first line of FILE names its columns:
-date, weight, food, phase, fat, bone, lean, total, controlled, scanner.";
+CSV options include model=0.1.3 or model=0.1.4 (default), cutoff=YYYY-MM-DD,
+units=kg (default) or units=lb, lifts, cut_begins, and the others in the README.
+The first line of FILE names its columns. Only date is required.
+date, weight, food, phase, fat, bone, lean, total, controlled, scanner
+
+For a scan forecast, use --json with visit=true (controlled) or visit=false
+(ordinary). Keep the cutoff weight and leave the scan fields blank that morning.";
 
 fn answer(arguments: &[String]) -> Result<String, String> {
     match arguments {

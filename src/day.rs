@@ -12,9 +12,10 @@ use crate::state::{
 };
 use crate::values::{self, FAT_KCAL, LEAN_KCAL, NET, TEF};
 
-/// Split stored energy into fat and lean (report, Equation "solve"): `energy`
-/// in kcal, the lean share q, and a day of the adjustment g in kg/week.
-/// Returns the changes in fat and in lean, in kg.
+/// Split stored energy (kcal) into fat and lean changes (kg) for a day.
+/// The share is dimensionless. Weekly pace (kg/week) divided by 7 days/week
+/// gives the day's adjustment. Each numerator is in kcal, density in kcal/kg.
+/// In the continuous transition the same linear map takes kcal/day to kg/day.
 pub(crate) fn split(energy: f64, share: f64, pace: f64) -> (f64, f64) {
     let density = (1. - share) * FAT_KCAL + share * LEAN_KCAL;
     (
@@ -34,6 +35,7 @@ fn flux(share: f64, m: &Vector) -> Vector {
     let (fat, lean) = split(NET * m[J] - m[X], share, m[G]);
     f[F] = fat;
     f[T] = fat + lean;
+    // Each tissue cost in kcal/(kg·day) times its change in kg/day gives kcal/day².
     f[X] = values::FAT_COST * fat + values::LEAN_COST * lean;
     f
 }

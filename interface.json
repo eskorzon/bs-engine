@@ -16,7 +16,7 @@
     "of": "for a request with `of`: for each of `points`, the two masses whose sum its percentage is of, which are the mean of T and the offset O (see `recent`), in the requested mass unit",
     "state": "the cutoff morning's joint estimate, for a request with `state=DAYS`",
     "withheld": "why there are no `points` (`missing_anchor`), or why a request with `state=DAYS` gets no `state`. Such a request gets `state` or `withheld`: never both, never neither",
-    "visit": "for a request with `visit=`: a forecast of a scan on the cutoff morning. Left out when a fat scan from another scanner has ended the estimates"
+    "visit": "for `visit=true` (controlled) or `visit=false` (ordinary), the distribution for a scan on the cutoff morning. To forecast a withheld scan, omit its scan fields and keep the independent scale reading. All supplied scans enter the fit. Absent without an anchor or after a change of scanner"
   },
   "withheld": {
     "missing_anchor": "no scan has reported fat yet",
@@ -29,12 +29,12 @@
     "recent": "this morning's quantities: their `names`, `mean` and covariance `cov`. A quantity's 1σ is the square root of its entry on the diagonal of `cov`",
     "since": "this morning against the first morning of the interval asked for, in the same form",
     "share": "the lean share of a change in mass that food drives (0.1.4: this morning's), then the half-life in days and the long-run 1σ of G in the requested mass unit per week",
-    "curve": "0.1.4 only, whose share moves: h × C / (C + F) with C and F in the requested unit. C, then h this morning (1, or less for a lifter in a cut), then the days in which a cut halves h (0: the person is not marked as lifting, and h stays 1)"
+    "curve": "0.1.4 only. The three values are C in the requested unit, the multiplier h this morning, and the half-life of h in cut days (0 for a non-lifter, with h fixed at 1). The instantaneous share is h × C / (C + max(F, floor)), with a floor of 0.45359237 kg or 1 lb. The next step uses the average of the opening and closing multipliers."
   },
   "recent": {
     "F": { "unit": "kg", "is": "fat this morning, on the reference scanner's scale" },
     "T": { "unit": "kg", "is": "reference mass this morning: fat, lean and bone, without temporary weight" },
-    "O": { "unit": "kg", "is": "the scanner's total mass less the scale weight, averaged over the mornings that have both" },
+    "O": { "unit": "kg", "is": "the scanner's total mass less the scale weight, averaged over the fat scan mornings that have both" },
     "W": { "unit": "kg", "is": "temporary weight this morning, the day's own fluctuation aside" },
     "Wheld": { "unit": "kg", "is": "the food-related weight that the recent days' intake settles at" },
     "Wfed": { "unit": "kg", "is": "the food-related weight that an intake in balance with expenditure settles at" },
