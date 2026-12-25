@@ -1,6 +1,6 @@
 # Run the engine on a diary
 
-[Overview](../README.md) · [Columns](#columns) · [Options](#options) · [Forecast a scan](#forecast-a-scan) · [Missing estimates](#why-is-the-chart-empty) · [JSON output](interface.md#read-the-reply)
+[Overview](../README.md) · [Worked example](#worked-example) · [Columns](#columns) · [Options](#options) · [Forecast a scan](#forecast-a-scan) · [Missing estimates](#why-is-the-chart-empty) · [JSON output](interface.md#read-the-reply)
 
 ## From a CSV file
 
@@ -77,6 +77,34 @@ cargo run --release -- --csv examples/diary.csv lifts --json cutoff=2026-05-04 v
 ```
 
 The engine excludes food consumed on the cutoff day because the forecast is for that morning. If you include a scan taken that morning, the forecast describes a repeat measurement after seeing that scan.
+
+## Worked example
+
+The [synthetic diary](../examples/diary.csv) follows a lifter through 12 weeks of cutting and five weeks of maintenance. Start with the terminal chart or request the full estimates as JSON.
+
+```sh
+cargo run --release -- --csv examples/diary.csv lifts
+cargo run --release -- --csv examples/diary.csv lifts --json of state=28 visit=true
+```
+
+The figure uses the JSON fields `points` for body fat and `of` for mass excluding temporary weight.
+
+![Synthetic lifter over 17 weeks. Morning weights and estimated mass fall during a cut and rise slightly during maintenance. Estimated body fat ends at 20.9%, with a 68% interval of 19.3% to 22.5%.](diary.svg)
+
+From April 1 to April 8, scale weight rises **1.2 kg**. The model attributes **0.4 kg** to tissue and the rest to temporary weight. Gaps mark mornings with too few recent weigh-ins.
+
+The last morning is May 4. Recent expenditure and tissue change use the last 14 completed days, even though the requested comparison spans 28 days.
+
+| From the same diary | May 4 |
+| --- | ---: |
+| Body fat, median and central 68% interval | 20.9% (19.3–22.5%) |
+| Estimated fat mass | 16.2 kg |
+| Mass excluding temporary weight | 77.7 kg |
+| Average energy expenditure over 14 days | 2,586 kcal/day |
+| Rate of tissue change over 14 days | +0.11 kg/week |
+| Controlled scan forecast, median and 95% interval | 16.2 kg (13.7–18.7) |
+
+`state=28` also returns estimates at both ends of a 28-day interval and their covariance. [Calculate uncertainty in a change](interface.md#the-joint-estimate).
 
 ## Why is the chart empty?
 

@@ -1,61 +1,67 @@
 # bs-engine
 
-Estimate **body fat, tissue change and energy expenditure** from morning weigh-ins and a body composition scan. Add calorie logs, diet phases and training dates when available.
+**A Bayesian state estimator for body composition and energy expenditure, written in Rust.**
 
-[Use your own CSV](docs/usage.md) · [JSON output](docs/interface.md#read-the-reply) · [Rust](docs/interface.md#rust) · [WebAssembly](docs/interface.md#webassembly) · [Research brief](science/Fat-Mass-Prediction.pdf)
+The engine tracks fat mass, other tissue, temporary weight, usual calorie intake and energy expenditure together. Each day it uses energy balance to predict the next morning’s state. Weigh-ins, calorie logs and scans update the estimates and their uncertainty.
 
-## Try it
+[Command line](#command-line) · [Inputs](#inputs) · [Outputs](#outputs) · [Rust API](docs/interface.md#rust) · [WebAssembly](docs/interface.md#webassembly) · [Research](science/)
 
-Run the [synthetic diary](examples/diary.csv) with [Rust](https://rustup.rs) 1.75 or later. The crate has no third-party dependencies. The `lifts` flag tells the model this person trains with weights.
+## Command line
 
-```sh
-cargo run --release -- --csv examples/diary.csv lifts
-```
-
-![Synthetic lifter over 17 weeks. Morning weights and estimated mass fall during a cut and rise slightly during maintenance. Estimated body fat ends at 20.9%, with a 68% interval of 19.3% to 22.5%.](docs/diary.svg)
-
-From April 1 to April 8, scale weight rises **1.2 kg**. The model attributes **0.4 kg** to tissue and the rest to temporary weight. Gaps mark mornings with too few recent weigh-ins.
-
-## Read the estimates
-
-The terminal chart shows daily body fat at usual hydration. Request JSON for the underlying estimates and a scan forecast. Mass defaults to kg. Use `units=lb` for a diary in pounds.
+From the repository root, build with [Rust](https://rustup.rs) 1.75 or later. The crate has no third-party dependencies.
 
 ```sh
-cargo run --release -- --csv examples/diary.csv lifts --json of state=28 visit=true
+cargo build --release
+./target/release/bs-engine --help
+./target/release/bs-engine --csv examples/diary.csv lifts
 ```
 
-| From the same diary | May 4 |
-| --- | ---: |
-| Body fat, median and central 68% interval | 20.9% (19.3–22.5%) |
-| Estimated fat mass | 16.2 kg |
-| Mass excluding temporary weight | 77.7 kg |
-| Average energy expenditure over 14 days | 2,586 kcal/day |
-| Rate of tissue change over 14 days | +0.11 kg/week |
-| Controlled scan forecast, median and 95% interval | 16.2 kg (13.7–18.7) |
+The last command charts daily body fat for the [example diary](examples/diary.csv). Omit `lifts` for someone who doesn't train with weights.
 
-`state=28` also returns estimates at both ends of a 28-day interval and their covariance. [Calculate uncertainty in a change](docs/interface.md#the-joint-estimate).
+For JSON output, add `--json`. This example saves a 28-day comparison and a controlled scan forecast alongside the daily estimates.
+
+```sh
+./target/release/bs-engine --csv examples/diary.csv lifts --json of state=28 visit=true > target/estimates.json
+```
+
+[Worked example](docs/usage.md#worked-example) · [All options](docs/usage.md#options) · [Text requests over stdin](docs/interface.md#text-requests)
+
+## Inputs
+
+Replace `examples/diary.csv` with [your own CSV](docs/usage.md#from-a-csv-file). Use kilograms throughout or add `units=lb` for pounds. Leave missing entries blank.
+
+| Input | CSV columns or CLI options |
+| --- | --- |
+| Morning weigh-ins | `date` (YYYY-MM-DD) and `weight` |
+| Body composition | `fat` from at least one scan, expressed as mass in kg or lb |
+| Optional diet records | `food` in kcal and `phase` when a cut, maintenance period or bulk begins |
+| Optional training information | `lifts` for resistance training and [`block`](docs/usage.md#training-and-diet-in-014) for new or harder training |
+
+Daily estimates need [five recent weigh-ins spanning at least a week](docs/usage.md#why-is-the-chart-empty). For a [scan forecast](docs/usage.md#forecast-a-scan), keep the morning scale weight and leave out the scan being predicted.
+
+## Outputs
+
+| CLI option | JSON field | Estimate |
+| --- | --- | --- |
+| `--json` | `points` | Daily body fat at usual hydration, with a median and central 68% interval |
+| `of` | `of` | Mass excluding temporary weight and the scanner offset used for each percentage |
+| `state=28` | `state.recent` | Fat mass, temporary weight, lean rate adjustment, recent expenditure (kcal/day) and tissue change (kg/week or lb/week) |
+| `state=28` | `state.since` | Joint estimates for the start and end of the interval, including covariance |
+| `visit=true` or `visit=false` | `visit.fat` | Predicted fat mass on a controlled or ordinary scan, with 68% and 95% prediction intervals |
+
+Use `cutoff=YYYY-MM-DD` to stop at a particular morning. By default, each estimate uses only data available by that morning. [Hindsight mode](docs/usage.md#options) uses the full record through the cutoff.
 
 ## Versions
 
-Both Bayesian models use energy balance to predict the next morning’s state, then update it with the available measurements. Run either on the same diary with `model=0.1.3` or `model=0.1.4`.
+- **0.1.4** (default) varies the fat and lean split with fat mass and, for lifters, time in a cut and recovery. It models temporary water and longer-lasting lean changes when training increases.
+- **0.1.3** starts with a fixed split of 75% fat and 25% lean tissue. Add `model=0.1.3` to run it on the same diary.
 
-| Model | How it treats weight change |
-| --- | --- |
-| 0.1.3 | Starts with a fixed split of 75% fat and 25% lean tissue. |
-| 0.1.4 (default) | Varies the split with fat mass and, for lifters, time in a cut and recovery. Separates temporary water and lasting lean changes when training increases. |
+The [development study](docs/models.md#development-results) tested scan forecasts at 638 visits, each with one new weigh-in. Accuracy between scans and the benefit of daily weighing remain open questions.
 
-[Compare the models](docs/models.md) · [Forecast a scan](docs/usage.md#forecast-a-scan) · [Run the tests](docs/models.md#build-and-test)
-
-## Research
-
-Across 638 follow-up visits from 353 people in 11 studies, mean absolute scan forecast error was **1.09 body-fat percentage points** for 0.1.3 and **0.88** for 0.1.4.
-
-**These are development results.** Each forecast used one new weigh-in since the preceding scan. Daily accuracy between scans and the benefit of frequent weighing remain open questions.
-
-[Technical report](science/Fat-Mass-Prediction-Technical-Report.pdf) · [Parameter guide](science/Parameters.md) · [Proposed external evaluation](science/Fat-Mass-Prediction-Technical-Report.pdf#page=30)
+[Model comparison](docs/models.md) · [Technical report](science/Fat-Mass-Prediction-Technical-Report.pdf) · [Parameter guide](science/Parameters.md)
 
 ## Source releases
 
-[Download the engine](https://github.com/eskorzon/bs-engine/releases) · [Versioning and source verification](docs/models.md#source-releases)
+[Download the engine](https://github.com/eskorzon/bs-engine/releases) · [Build and test](docs/models.md#build-and-test) · [Verify a release](docs/models.md#source-releases)
 
 Code [MPL 2.0](LICENSE) · Research documents [CC BY 4.0](science/LICENSE)
