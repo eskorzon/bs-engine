@@ -106,6 +106,17 @@ The last morning is May 4. Recent expenditure and tissue change use the last 14 
 
 `state=28` also returns estimates at both ends of a 28-day interval and their covariance. [Calculate uncertainty in a change](interface.md#the-joint-estimate).
 
+### Track changes in energy expenditure
+
+To compare two weeks with the next two, request `state=14` at two cutoffs 14 days apart. For each result, find `E` in `state.recent.names` and read the matching entry in `state.recent.mean`. Check `state.days` for the number of completed days in each average.
+
+```sh
+./target/release/bs-engine --csv examples/diary.csv lifts --json state=14 cutoff=2026-04-20
+./target/release/bs-engine --csv examples/diary.csv lifts --json state=14 cutoff=2026-05-04
+```
+
+In the synthetic diary, estimated expenditure averages 2,660 kcal/day for the first period and 2,586 kcal/day for the second. The difference of −74 kcal/day is a change in the model’s estimate. Both averages carry uncertainty.
+
 ## Why is the chart empty?
 
 A daily percentage requires a plausible estimate, a scan reporting fat, and at least **five accepted weights in the last 14 mornings**. The weights must span seven days or more and include one of the last three mornings. A scan forecast can still be available with fewer weigh-ins.

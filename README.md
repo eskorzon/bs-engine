@@ -1,8 +1,13 @@
 # bs-engine
 
-Enter your **DXA scan results and daily weigh-ins** to estimate your **body fat percentage, changes in fat mass and daily energy expenditure** between scans.
+BS Engine is a **Bayesian state estimator** written in Rust. It uses your DXA scan results and daily weigh-ins to track changes between scans.
 
-bs-engine is a Bayesian state estimator written in Rust. It uses energy balance to model tissue changes separately from temporary weight fluctuations. It can also forecast how much fat mass a scan would report today. Calorie logs, diet phases and training dates are optional.
+- **Body fat** — your daily body fat percentage and changes in fat mass.
+- **Total daily energy expenditure (TDEE)** — your average daily calorie burn and [how it changes over time](docs/usage.md#track-changes-in-energy-expenditure).
+- **Temporary weight** — how much of a change on the scale may come from water and food-related fluctuations.
+- **Tissue gain or loss** — how quickly your weight is changing after accounting for those fluctuations.
+
+You can also log calories, mark diet phases and tell the engine whether you lift weights or have started training harder. It can forecast how much fat mass a DXA scan would report today.
 
 [Command line](#command-line) · [Inputs](#inputs) · [Outputs](#outputs) · [Rust API](docs/interface.md#rust) · [WebAssembly](docs/interface.md#webassembly) · [Research](science/)
 
