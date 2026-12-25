@@ -85,7 +85,7 @@ The engine takes the version of its newest model. The [manifest](../Cargo.toml) 
 
 ## Source releases
 
-Pushing a numeric tag matching both version fields starts the [release workflow](../.github/workflows/release.yml). It builds an engine-only ZIP, tests a clean extraction offline and publishes the ZIP and its checksum as [release assets](https://github.com/eskorzon/bs-engine/releases). Papers, checksums and repository history stay outside the ZIP.
+A new numeric tag matching both version fields starts the [release workflow](../.github/workflows/release.yml), whether the tag is pushed from a terminal or made with a release on GitHub's Releases page. The workflow builds an engine-only ZIP, tests a clean extraction offline and attaches the ZIP and its checksum to that release as [release assets](https://github.com/eskorzon/bs-engine/releases). It creates the release if there is none. Papers, checksums and repository history stay outside the ZIP.
 
 To reproduce the 0.1.4 asset from its checkout with Python 3.11 or later and Rust, run
 
