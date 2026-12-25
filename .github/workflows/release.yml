@@ -20,14 +20,20 @@ jobs:
           persist-credentials: false
       - name: Package and test the tagged source
         run: python3 .github/scripts/bundle.py "$GITHUB_REF_NAME"
-      - name: Verify and publish the ZIP and its generated checksum
+      - name: Verify the checksum and attach the ZIP to the release
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: target/bundle
         run: |
           zip="bs-engine-$GITHUB_REF_NAME-source.zip"
           sha256sum --check "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "bs-engine $GITHUB_REF_NAME" \
-            --notes "The engine-only archive is $zip. It includes the Rust source, build instructions, synthetic example and regression tests. SHA-256: $(cut -d ' ' -f1 "$zip.sha256")."
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # A release made on the Releases page keeps its own title and notes.
+            gh release upload "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "bs-engine $GITHUB_REF_NAME" \
+              --notes "The engine-only archive is $zip. It includes the Rust source, build instructions, synthetic example and regression tests. SHA-256: $(cut -d ' ' -f1 "$zip.sha256")."
+          fi
