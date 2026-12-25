@@ -12,7 +12,7 @@ A scan provides a fat measurement. Morning weights then tell the engine how tota
 
 The daily percentage uses fat mass divided by reference mass plus the scanner offset, multiplied by 100. Reference mass excludes temporary weight. The offset is the average scanner total minus scale weight on mornings with both readings and a fat scan. It defaults to zero when there are no such pairs.
 
-The reported median and bounds come from the joint distribution of fat and mass. The [interface guide](interface.md#read-the-reply) explains the intervals. Section 3 of the [technical report](../science/Fat-Mass-Prediction-Technical-Report.pdf#page=5) gives the equations.
+The reported median and bounds come from the joint distribution of fat and mass. The [interface guide](interface.md#read-the-reply) explains the intervals. Section 3 of the [technical report](science/Fat-Mass-Prediction-Technical-Report.pdf#page=5) gives the equations.
 
 ## The two models
 
@@ -28,7 +28,7 @@ Both versions use the same energy equations, temporary weight dynamics, measurem
 | Before the first phase mark or after explicit `unknown` | Unknown | Maintenance |
 | Documented cut onset on day 0 (`cut_begins`) | No reset | If days 0 and 1 both indicate a cut, treat day 0 as maintenance. The reset first affects morning 2. |
 
-See [training and diet inputs](usage.md#training-and-diet-in-014) for the required markers. The [parameter guide](../science/Parameters.md) covers the evidence and sensitivity of the settings. The alternative in Section 9.2 of the report is exploratory and excluded from both models.
+See [training and diet inputs](usage.md#training-and-diet-in-014) for the required markers. The [parameter guide](science/Parameters.md) covers the evidence and sensitivity of the settings. The alternative in Section 9.2 of the report is exploratory and excluded from both models.
 
 ## Development results
 
@@ -42,7 +42,7 @@ The study withheld the current scan when making each forecast. Earlier scans wer
 
 One point is an error in forecast fat mass equal to 1% of scale weight at that visit. The simple 75% rule adds three quarters of the change in scale weight to the preceding scan’s fat mass. It has no filter or model of temporary weight.
 
-All visits informed development. The [external evaluation](../science/Fat-Mass-Prediction-Technical-Report.pdf#page=30) is still a proposal. The research priority is to follow people through substantial weight changes with frequent weigh-ins and repeated scans.
+All visits informed development. The [external evaluation](science/Fat-Mass-Prediction-Technical-Report.pdf#page=30) is still a proposal. The research priority is to follow people through substantial weight changes with frequent weigh-ins and repeated scans.
 
 ## The code follows the report
 
@@ -81,7 +81,7 @@ The engine takes the version of its newest model. The [manifest](../Cargo.toml) 
 
 - A change to model equations or parameters gets a new version after release.
 - While the major version is zero, adding a model, option or reply field raises the patch version. A breaking change, such as renaming a field or changing a unit, raises the minor version.
-- Each numeric tag preserves the code and papers at that release. The [submission log](../science/SUBMISSIONS.md) tracks the versions sent for review.
+- Each numeric tag preserves the code and papers at that release. The [submission log](science/SUBMISSIONS.md) tracks the versions sent for review.
 
 ## Source releases
 

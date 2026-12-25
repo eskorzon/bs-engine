@@ -9,7 +9,7 @@ BS Engine is a **Bayesian state estimator** written in Rust. It uses your DXA sc
 
 You can also log calories, mark diet phases and tell the engine whether you lift weights or have started training harder. It can forecast how much fat mass a DXA scan would report today.
 
-[Command line](#command-line) · [Inputs](#inputs) · [Outputs](#outputs) · [Rust API](docs/interface.md#rust) · [WebAssembly](docs/interface.md#webassembly) · [Research](science/)
+[Command line](#command-line) · [Inputs](#inputs) · [Outputs](#outputs) · [Rust API](docs/interface.md#rust) · [WebAssembly](docs/interface.md#webassembly) · [Research](docs/science/)
 
 ## Command line
 
@@ -63,10 +63,10 @@ Use `cutoff=YYYY-MM-DD` to stop at a particular morning. By default, each estima
 
 The [development study](docs/models.md#development-results) tested scan forecasts at 638 visits, each with one new weigh-in. Accuracy between scans and the benefit of daily weighing remain open questions.
 
-[Model comparison](docs/models.md) · [Technical report](science/Fat-Mass-Prediction-Technical-Report.pdf) · [Parameter guide](science/Parameters.md)
+[Model comparison](docs/models.md) · [Technical report](docs/science/Fat-Mass-Prediction-Technical-Report.pdf) · [Parameter guide](docs/science/Parameters.md)
 
 ## Source releases
 
 [Download the engine](https://github.com/eskorzon/bs-engine/releases) · [Build and test](docs/models.md#build-and-test) · [Verify a release](docs/models.md#source-releases)
 
-Code [MPL 2.0](LICENSE) · Research documents [CC BY 4.0](science/LICENSE)
+Code [MPL 2.0](LICENSE) · Research documents [CC BY 4.0](docs/science/LICENSE)
