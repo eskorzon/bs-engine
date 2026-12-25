@@ -1,6 +1,6 @@
 # Where the model parameters come from
 
-23 December 2026 · [Technical report](Fat-Mass-Prediction-Technical-Report.pdf) · [Source declarations](../src/values.rs)
+23 December 2026 · [Technical report](Fat-Mass-Prediction-Technical-Report.pdf) · [Source declarations](../../src/values.rs)
 
 This guide covers the public numerical settings of 0.1.3 and 0.1.4. The sensitivity tests change **0.1.4**. Table 22 gives the published values. [Appendix E](Fat-Mass-Prediction-Technical-Report.pdf#page=47) examines temporary weight, model drift and observation error. [Appendix F](Fat-Mass-Prediction-Technical-Report.pdf#page=51) covers starting conditions, energy, training, phase changes and computation. Tables 27–36 contain 167 alternatives to the same reference. Several are deliberately large departures. No value was selected by minimizing error in these tables.
 
@@ -84,7 +84,7 @@ For example, the slow temporary component has a long-run SD of 0.340 kg. With no
 
 ### Varying one process without inadvertently varying another
 
-These are compilation settings for research copies. The published model identities and default forecasts stay fixed. In [the training calculation](../src/training.rs), a nominal daily water trajectory W contributes W(t+1) − u W(t) to the state that carries ordinary slow fluctuations at daily retention u. This ensures an unexpected residual still decays at u. Similarly, the filter adds the prescribed lean rate for today minus yesterday’s prescribed rate times the background retention. It keeps the posterior deviation from that prescribed rate. See [Table 35 and its derivation](Fat-Mass-Prediction-Technical-Report.pdf#page=57).
+These are compilation settings for research copies. The published model identities and default forecasts stay fixed. In [the training calculation](../../src/training.rs), a nominal daily water trajectory W contributes W(t+1) − u W(t) to the state that carries ordinary slow fluctuations at daily retention u. This ensures an unexpected residual still decays at u. Similarly, the filter adds the prescribed lean rate for today minus yesterday’s prescribed rate times the background retention. It keeps the posterior deviation from that prescribed rate. See [Table 35 and its derivation](Fat-Mass-Prediction-Technical-Report.pdf#page=57).
 
 Changing growth leaves the random background process alone. Changing the background half-life requires converting the intended nominal gain to the corresponding input rate. That conversion preserves the target, apart from historic rounding. The onset uncertainty still enters the same background state. The model makes no claim to identify a separate random training effect from two scans.
 

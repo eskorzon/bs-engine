@@ -15,7 +15,7 @@ I accept scale readings from 20 to 250 kg inclusive as a first check for gross e
 
 Both PDFs are drafts. The protocol has not been registered, and the external evaluation has not been run.
 
-The [engine release](../README.md#source-releases) includes a source ZIP and its checksum. Table 15 identifies the public engine source and the private research implementation used to produce the development results.
+The [engine release](../../README.md#source-releases) includes a source ZIP and its checksum. Table 15 identifies the public engine source and the private research implementation used to produce the development results.
 
 The results rest on records of individual participants of published studies. Those records and the scripts that analysed them are not part of this repository.
 
