@@ -13,11 +13,19 @@ The [parameter guide](Parameters.md) links each named setting in the engine to i
 
 I accept scale readings from 20 to 250 kg inclusive as a first check for gross entry errors. [Page 58](Fat-Mass-Prediction-Technical-Report.pdf#page=58) explains how the other checks work and why widening this range left the development forecasts unchanged.
 
-Both PDFs are drafts. The protocol has not been registered, and the external evaluation has not been run.
+Both PDFs are drafts that predate the registration and external evaluation.
 
 The [engine release](../../README.md#source-releases) includes a source ZIP and its checksum. Table 15 identifies the public engine source and the private research implementation used to produce the development results.
 
 The results rest on records of individual participants of published studies. Those records and the scripts that analysed them are not part of this repository.
+
+## 2026-12-28 — Development dataset allocation
+
+Following completion of the six-study external evaluation of 0.1.4, [Hall et al. (2019)](https://doi.org/10.1016/j.cmet.2019.05.008) has been reassigned from the reserve datasets to exploratory development of 0.1.5.
+
+This change addresses the limited availability of longitudinal daily weight and energy intake observations in the existing development datasets.
+
+The registered 0.1.4 analysis remains unchanged. Hall et al. (2019) will be excluded from independent validation of 0.1.5 and subsequent models informed by these data.
 
 ## Licence
 

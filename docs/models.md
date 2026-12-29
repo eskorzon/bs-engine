@@ -42,7 +42,7 @@ The study withheld the current scan when making each forecast. Earlier scans wer
 
 One point is an error in forecast fat mass equal to 1% of scale weight at that visit. The simple 75% rule adds three quarters of the change in scale weight to the preceding scan’s fat mass. It has no filter or model of temporary weight.
 
-All visits informed development. The [external evaluation](science/Fat-Mass-Prediction-Technical-Report.pdf#page=30) is still a proposal. The research priority is to follow people through substantial weight changes with frequent weigh-ins and repeated scans.
+All visits in this table informed development. The six-study external evaluation has since been completed. See the [development dataset allocation](science/README.md#2026-12-28--development-dataset-allocation) for 0.1.5.
 
 ## The code follows the report
 
@@ -71,7 +71,7 @@ cargo build --release
 
 The tests check [72 saved forecasts](../tests/frozen.txt) and [eight complete replies](../tests/replies.txt) on synthetic records. Both kg and lb inputs are tested against the saved results. The engine uses kg internally.
 
-The participant records and research implementation are private. At all 638 development visits, all five forecast percentiles from both versions matched the research implementation within 10⁻¹¹ kg. This checks agreement between implementations. External accuracy remains untested.
+The participant records and research implementation are private. At all 638 development visits, all five forecast percentiles from both versions matched the research implementation within 10⁻¹¹ kg. This checks agreement between implementations.
 
 The archived development reader originally accepted scale weights from about 22.7 to 226.8 kg. The current 20–250 kg screen left the development forecasts unchanged. See [reading eligibility](usage.md#why-is-the-chart-empty).
 
