@@ -13,7 +13,7 @@ You can also log calories, mark diet phases and tell the engine whether you lift
 
 ## Command line
 
-From the repository root, build with [Rust](https://rustup.rs) 1.75 or later. The crate has no third-party dependencies.
+From the repository root, build with [Rust](https://rustup.rs) 1.82 or later. The crate has no third-party dependencies.
 
 ```sh
 cargo build --release
@@ -61,9 +61,9 @@ Use `cutoff=YYYY-MM-DD` to stop at a particular morning. By default, each estima
 - **0.1.4** (default) varies the fat and lean split with fat mass and, for lifters, time in a cut and recovery. It models temporary water and longer-lasting lean changes when training increases.
 - **0.1.3** starts with a fixed split of 75% fat and 25% lean tissue. Add `model=0.1.3` to run it on the same diary.
 
-The [development study](docs/models.md#development-results) tested scan forecasts at 638 visits, each with one new weigh-in. Accuracy between scans and the benefit of daily weighing remain open questions.
+The [development study](docs/models.md#development-results) tested scan forecasts at 638 visits, each with one new weigh-in. The [completed external evaluation](docs/science/0.1.4/BS-Engine-0.1.4-External-Evaluation.pdf) covered 221 follow-up scans in four other studies. Accuracy between scans and the benefit of daily weighing remain open questions.
 
-[Model comparison](docs/models.md) · [Technical report](docs/science/Fat-Mass-Prediction-Technical-Report.pdf) · [Parameter guide](docs/science/Parameters.md)
+[Model comparison](docs/models.md) · [Revised technical report](docs/science/0.1.4/Fat-Mass-Prediction-Technical-Report.pdf) · [Registered comparisons](docs/science/0.1.4/README.md#technical-report) · [Parameter guide](docs/science/0.1.4/Parameters.md)
 
 ## Source releases
 
