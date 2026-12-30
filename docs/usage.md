@@ -128,4 +128,4 @@ A daily percentage requires a plausible estimate, a scan reporting fat, and at l
 | Abrupt change | With two or more weights in the preceding 14 days, a change of more than 12% from their median needs a prior weight within 3% of the new value. Likely unit errors are still excluded. |
 | Different scanner | The series ends on the morning before a fat scan from another scanner. |
 
-Text and CSV requests can span up to 3,653 mornings. The Rust API exposes exclusions in `Record::excluded`. See [record.rs](../src/record.rs) for the screening rules and the [parameter guide](science/Parameters.md) for their rationale.
+Text and CSV requests can span up to 3,653 mornings. The Rust API exposes exclusions in `Record::excluded`. See [record.rs](../src/record.rs) for the screening rules and the [parameter guide](science/0.1.4/Parameters.md) for their rationale.

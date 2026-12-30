@@ -1,6 +1,6 @@
 # Where the model parameters come from
 
-23 December 2026 · [Technical report](Fat-Mass-Prediction-Technical-Report.pdf) · [Source declarations](../../src/values.rs)
+Revised 30 December 2026 · [Technical report](Fat-Mass-Prediction-Technical-Report.pdf) · [Source declarations](https://github.com/eskorzon/bs-engine/blob/fd6a88c9bda2e2d9b0159d3b565970b74e238394/src/values.rs)
 
 This guide covers the public numerical settings of 0.1.3 and 0.1.4. The sensitivity tests change **0.1.4**. Table 22 gives the published values. [Appendix E](Fat-Mass-Prediction-Technical-Report.pdf#page=47) examines temporary weight, model drift and observation error. [Appendix F](Fat-Mass-Prediction-Technical-Report.pdf#page=51) covers starting conditions, energy, training, phase changes and computation. Tables 27–36 contain 167 alternatives to the same reference. Several are deliberately large departures. No value was selected by minimizing error in these tables.
 
@@ -74,7 +74,7 @@ For example, the slow temporary component has a long-run SD of 0.340 kg. With no
 
 | Source name | Meaning and origin | How to investigate |
 |---|---|---|
-| `BLOCK_TRAINED`, `BLOCK_BEGINNER` | Nominal fat-equivalent sizes of 0.848 and 1.719 kg from 14 experienced and eight beginner trial means. These are group calibrations. | Measure a genuine workload change from prior training and compare within-person responses at repeated visits. Tables 23, 33–34. |
+| `BLOCK_TRAINED`, `BLOCK_BEGINNER` | Nominal fat-equivalent sizes of 0.848 and 1.719 kg. [Appendix B](Fat-Mass-Prediction-Technical-Report.pdf#page=44) describes calibration from 14 trials in trained participants and eight in beginners. | Measure a genuine workload change from prior training and compare within-person responses at repeated visits. [Tables 33–34](Fat-Mass-Prediction-Technical-Report.pdf#page=55). |
 | `BLOCK_WATER_SHARE` | One third of the correction is assigned to temporary weight. This working hypothesis allows a reversible component. The other two thirds set the nominal lean target. Water in kg is the transient share times the size, divided by the initial fat share of a lasting mass change. | Collect standardized scans and independent fluid measurements before, during and after exercise changes. Table 33. |
 | `BLOCK_LEAN_HALF_LIFE`, `BLOCK_WATER_RISE_DAYS`, `BLOCK_WATER_DRAIN_DAYS` | The 28-day half-life and ten-day time constants reuse existing timescales. Each governs a separate mean trajectory. | Test the first weeks of a block and early recovery. Table 35 separates them from the background processes. |
 | `BLOCK_LEAN_SD`, `BLOCK_PACE_SD` | I use an SD of 0.68 kg to allow individual variation in the extra lean response at onset. Trial means cannot estimate that spread. I multiply the SD by seven days per week and the background decay rate per day to express it in kg/week. | Estimate heterogeneity after accounting for repeat-scan error. Apply the prior variance only once per block. Tables 33–34. |
@@ -84,7 +84,7 @@ For example, the slow temporary component has a long-run SD of 0.340 kg. With no
 
 ### Varying one process without inadvertently varying another
 
-These are compilation settings for research copies. The published model identities and default forecasts stay fixed. In [the training calculation](../../src/training.rs), a nominal daily water trajectory W contributes W(t+1) − u W(t) to the state that carries ordinary slow fluctuations at daily retention u. This ensures an unexpected residual still decays at u. Similarly, the filter adds the prescribed lean rate for today minus yesterday’s prescribed rate times the background retention. It keeps the posterior deviation from that prescribed rate. See [Table 35 and its derivation](Fat-Mass-Prediction-Technical-Report.pdf#page=57).
+These are compilation settings for research copies. The published model identities and default forecasts stay fixed. In [the training calculation](https://github.com/eskorzon/bs-engine/blob/fd6a88c9bda2e2d9b0159d3b565970b74e238394/src/training.rs), a nominal daily water trajectory W contributes W(t+1) − u W(t) to the state that carries ordinary slow fluctuations at daily retention u. This ensures an unexpected residual still decays at u. Similarly, the filter adds the prescribed lean rate for today minus yesterday’s prescribed rate times the background retention. It keeps the posterior deviation from that prescribed rate. See [Table 35 and its derivation](Fat-Mass-Prediction-Technical-Report.pdf#page=57).
 
 Changing growth leaves the random background process alone. Changing the background half-life requires converting the intended nominal gain to the corresponding input rate. That conversion preserves the target, apart from historic rounding. The onset uncertainty still enters the same background state. The model makes no claim to identify a separate random training effect from two scans.
 
