@@ -62,7 +62,7 @@ All visits in this table informed development. The six-study external evaluation
 
 ## Build and test
 
-From the repository root with Rust 1.75 or later, run
+From the repository root with Rust 1.82 or later, run
 
 ```sh
 cargo test

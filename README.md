@@ -13,7 +13,7 @@ You can also log calories, mark diet phases and tell the engine whether you lift
 
 ## Command line
 
-From the repository root, build with [Rust](https://rustup.rs) 1.75 or later. The crate has no third-party dependencies.
+From the repository root, build with [Rust](https://rustup.rs) 1.82 or later. The crate has no third-party dependencies.
 
 ```sh
 cargo build --release
